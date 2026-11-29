@@ -6,6 +6,7 @@ import io.github.stealingdapenta.enchantxp.menu.ServerFixture;
 import io.github.stealingdapenta.enchantxp.presentation.MenuStage;
 import io.github.stealingdapenta.enchantxp.presentation.MenuText;
 import io.github.stealingdapenta.enchantxp.presentation.LoreStyle;
+import io.github.stealingdapenta.enchantxp.presentation.MenuSounds;
 import static io.github.stealingdapenta.enchantxp.testsupport.YamlDocuments.yaml;
 
 import java.util.Arrays;
@@ -15,10 +16,12 @@ import java.util.Map;
 import java.util.List;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -154,7 +157,7 @@ class SettingsTest {
     @Test
     void deletingPackagedFortuneBaseOrSectionFallsBackToOperatorGlobal() throws Exception {
         new ServerFixture();
-        Enchantment fortune = Enchantment.getByName("LOOT_BONUS_BLOCKS");
+        Enchantment fortune = Enchantments.byName("LOOT_BONUS_BLOCKS");
         for (String path : Arrays.asList("enchantments.LOOT_BONUS_BLOCKS.base-xp", "enchantments.LOOT_BONUS_BLOCKS")) {
             YamlConfiguration yaml = ConfigValues.defaults();
             yaml.set("base-xp", 123);
@@ -212,13 +215,133 @@ class SettingsTest {
         assertEquals(0, settings.policy().maximum(Material.DIAMOND_SWORD, ServerFixture.SHARPNESS));
         assertEquals("", settings.text().title(MenuStage.ITEM, values));
         assertTrue(settings.text().lore("ui.option-lore", values).isEmpty());
-        assertEquals(0, settings.text().icon("accent", values).getDurability());
-        assertEquals(Material.STAINED_GLASS_PANE, settings.text().icon("accent", values).getType());
+        assertEquals(Material.WHITE_STAINED_GLASS_PANE, settings.text().icon("accent", values).getType());
         assertTrue(settings.text().icon("info", values).getItemMeta().getDisplayName().contains("123"));
         settings.text().send(fixture.player, "unsupported", values);
         verify(fixture.player, never()).sendMessage(anyString());
         assertFalse(yaml.contains("ui.icons.accent.material", true));
         assertFalse(yaml.contains("messages.prefix", true));
+    }
+
+    @Test
+    void legacyAliasesResolveWithoutRewritingYamlAndRejectUnsupportedValuesAtTheirPaths() throws Exception {
+        YamlConfiguration document = yaml("""
+                base-xp: 1
+                max-cost: -1
+                ui:
+                  icons:
+                    fill:
+                      material: STAINED_GLASS_PANE
+                    info:
+                      material: EXP_BOTTLE
+                items:
+                  WOOD_SWORD:
+                    max-levels:
+                      DAMAGE_ALL: 2
+                """);
+        Settings settings = Settings.read(document);
+        assertEquals(Material.BLACK_STAINED_GLASS_PANE, settings.text().icon("fill", Map.of()).getType());
+        assertEquals(Material.EXPERIENCE_BOTTLE, settings.text().icon("info", Map.of()).getType());
+        assertEquals(2, settings.policy().maximum(Material.WOODEN_SWORD, ServerFixture.SHARPNESS));
+        assertEquals("STAINED_GLASS_PANE", document.getString("ui.icons.fill.material"));
+        assertFalse(document.contains("items.WOODEN_SWORD"));
+        assertSame(Sound.BLOCK_NOTE_BLOCK_HARP, MenuSounds.resolveSound("BLOCK_NOTE_HARP", "sounds.click.sound"));
+        assertSame(Sound.BLOCK_NOTE_BLOCK_HARP, MenuSounds.resolveSound("minecraft:block.note_block.harp", "sounds.click.sound"));
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> MenuSounds.resolveSound("UNKNOWN_SOUND", "sounds.click.sound")).getMessage().contains("sounds.click.sound"));
+
+        document.set("ui.icons.fill.data", 16);
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> Settings.read(document)).getMessage().contains("ui.icons.fill.data"));
+        document.set("ui.icons.fill.data", null);
+        document.set("items.WOODEN_SWORD.max-levels.DAMAGE_ALL", 3);
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> Settings.read(document)).getMessage().contains("items.WOODEN_SWORD"));
+    }
+
+    @Test
+    void legacyCarrotStickCapDisablesUnbreakingOnItsModernMaterial() throws Exception {
+        Settings settings = Settings.read(yaml("""
+                base-xp: 1
+                max-cost: -1
+                items:
+                  CARROT_STICK:
+                    max-levels:
+                      DURABILITY: 0
+                """));
+        assertEquals(0, settings.policy().maximum(Material.CARROT_ON_A_STICK, ServerFixture.UNBREAKING));
+        assertEquals(3, settings.policy().maximum(Material.WARPED_FUNGUS_ON_A_STICK, ServerFixture.UNBREAKING));
+    }
+
+    @Test
+    void legacyLeashKnotSoundsUseTheModernUntieAndTieEvents() {
+        String path = "sounds.click.sound";
+        assertSame(Sound.ITEM_LEAD_UNTIED, MenuSounds.resolveSound("ENTITY_LEASHKNOT_BREAK", path));
+        assertSame(Sound.ITEM_LEAD_TIED, MenuSounds.resolveSound("ENTITY_LEASHKNOT_PLACE", path));
+    }
+
+    @Test
+    void materialOnlyLegacyColorOverrideInheritsOldDataButModernNamesKeepTheirOwnVariants() throws Exception {
+        YamlConfiguration document = yaml("""
+                base-xp: 1
+                max-cost: -1
+                ui:
+                  icons:
+                    fill:
+                      material: WOOL
+                    border:
+                      material: WHITE_WOOL
+                """);
+        MenuText text = Settings.read(document).text();
+        assertEquals(Material.BLACK_WOOL, text.icon("fill", Map.of()).getType());
+        assertEquals(Material.WHITE_WOOL, text.icon("border", Map.of()).getType());
+        assertEquals(Material.MAGENTA_STAINED_GLASS_PANE, text.icon("accent", Map.of()).getType());
+        assertFalse(document.contains("ui.icons.fill.data", true));
+    }
+
+    @Test
+    void renamedDurableIconInheritsOldDamageOnlyWhenDataIsOmitted() throws Exception {
+        YamlConfiguration document = yaml("""
+                base-xp: 1
+                max-cost: -1
+                ui:
+                  icons:
+                    fill:
+                      material: WOOD_SWORD
+                """);
+        ItemStack legacy = Settings.read(document).text().icon("fill", Map.of());
+        assertEquals(Material.WOODEN_SWORD, legacy.getType());
+        assertEquals(15, ((Damageable) legacy.getItemMeta()).getDamage());
+        assertFalse(document.contains("ui.icons.fill.data", true));
+
+        document.set("ui.icons.fill.material", "WOODEN_SWORD");
+        ItemStack modern = Settings.read(document).text().icon("fill", Map.of());
+        assertEquals(0, ((Damageable) modern.getItemMeta()).getDamage());
+
+        document.set("ui.icons.fill.material", "WOOD_SWORD");
+        document.set("ui.icons.fill.data", 0);
+        ItemStack explicit = Settings.read(document).text().icon("fill", Map.of());
+        assertEquals(0, ((Damageable) explicit.getItemMeta()).getDamage());
+    }
+
+    @Test
+    void modernEnchantmentUsesItsSchemaIdentifierForNamePriceAndItemCap() throws Exception {
+        Settings settings = Settings.read(yaml("""
+                base-xp: 1
+                max-cost: -1
+                enchantments:
+                  RIPTIDE:
+                    name: '&bTide rush'
+                    base-xp: 120
+                items:
+                  TRIDENT:
+                    max-levels:
+                      RIPTIDE: 2
+                """));
+        Enchantment riptide = Enchantments.byName("RIPTIDE");
+        assertEquals(ChatColor.AQUA + "Tide rush", settings.text().name(riptide));
+        assertEquals(360, settings.prices().upgradeCost(riptide, 1, 2));
+        assertEquals(List.of(1, 2), Enchantments.levels(new ItemStack(Material.TRIDENT), riptide, settings.prices(), settings.policy()));
     }
 
     @Test
@@ -269,7 +392,7 @@ class SettingsTest {
                 {"ui:\n  option-lore: ''", "ui.option-lore"},
                 {"ui:\n  option-lore: [true]", "ui.option-lore"},
                 {"ui:\n  unknown: ''", "ui.unknown"},
-                {"ui:\n  icons:\n    fill:\n      material: PURPLE_STAINED_GLASS_PANE", "ui.icons.fill.material"},
+                {"ui:\n  icons:\n    fill:\n      material: UNKNOWN_PANE", "ui.icons.fill.material"},
                 {"ui:\n  icons:\n    fill:\n      material: AIR", "ui.icons.fill.material"},
                 {"ui:\n  icons:\n    fill:\n      data: '15'", "ui.icons.fill.data"},
                 {"ui:\n  icons:\n    fill:\n      data: -1", "ui.icons.fill.data"},
@@ -282,7 +405,7 @@ class SettingsTest {
                 {"enchantments:\n  DAMAGE_ALL:\n    max-level: -1", "enchantments.DAMAGE_ALL.max-level"},
                 {"enchantments:\n  DAMAGE_ALL:\n    max-level: 1.5", "enchantments.DAMAGE_ALL.max-level"},
                 {"enchantments:\n  DAMAGE_ALL:\n    name: '{level}'", "enchantments.DAMAGE_ALL.name"},
-                {"items:\n  NETHERITE_SWORD:\n    max-levels: {}", "items.NETHERITE_SWORD"},
+                {"items:\n  UNKNOWN_SWORD:\n    max-levels: {}", "items.UNKNOWN_SWORD"},
                 {"items:\n  DIAMOND_SWORD:\n    max-level: 4", "items.DIAMOND_SWORD.max-level"},
                 {"items:\n  DIAMOND_SWORD:\n    max-levels:\n      SHARPNESS: 4", "items.DIAMOND_SWORD.max-levels.SHARPNESS"},
                 {"items:\n  DIAMOND_SWORD:\n    max-levels:\n      DAMAGE_ALL: '4'", "items.DIAMOND_SWORD.max-levels.DAMAGE_ALL"}
@@ -342,8 +465,7 @@ class SettingsTest {
         assertEquals(32000, settings.prices().cost(ServerFixture.SHARPNESS, 4));
         assertEquals(9000, settings.prices().cost(ServerFixture.UNBREAKING, 3));
         for (String name : Arrays.asList("MENDING", "LOOT_BONUS_BLOCKS", "SILK_TOUCH", "ARROW_INFINITE")) {
-            Enchantment enchantment = mock(Enchantment.class);
-            when(enchantment.getName()).thenReturn(name);
+            Enchantment enchantment = Enchantments.byName(name);
             int base = 1000;
             assertEquals(base, settings.prices().cost(enchantment, 1), name);
             assertEquals(base * 4, settings.prices().cost(enchantment, 2), name);

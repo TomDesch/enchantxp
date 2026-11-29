@@ -65,7 +65,7 @@ final class EditorPages {
     private void generalEntries(List<Entry> result, Draft draft) {
         String route = draft.route;
         if (route.equals(EditorRoutes.HOME)) {
-            category(result, draft, "General and prices", Material.EXP_BOTTLE, "Set XP prices and menu size.", EditorRoutes.GENERAL);
+            category(result, draft, "General and prices", Material.EXPERIENCE_BOTTLE, "Set XP prices and menu size.", EditorRoutes.GENERAL);
             category(result, draft, "Bookshelves", Material.BOOKSHELF, "Choose how shelves affect prices.", EditorRoutes.SHELVES);
             category(result, draft, "Permissions", Material.TRIPWIRE_HOOK, "Control access to enchantment levels.", EditorRoutes.PERMISSIONS);
             category(result, draft, "Sounds", Material.NOTE_BLOCK, "Choose click, success and error sounds.", EditorRoutes.SOUNDS);
@@ -109,7 +109,7 @@ final class EditorPages {
         } else if (route.startsWith(EditorRoutes.ENCHANT)) {
             String name = route.substring(EditorRoutes.ENCHANT.length());
             addFields(result, draft, fields.enchantment(name));
-            category(result, draft, "Level prices", Material.EXP_BOTTLE,
+            category(result, draft, "Level prices", Material.EXPERIENCE_BOTTLE,
                      "Optional cumulative totals, not repeated charges. With base 100, level 2 is 400 and level 3 is 900. Override level 3 to 700: upgrading 2 to 3 costs 300 before shelves, not 700. Unspecified levels use base x level squared.",
                      EditorRoutes.LEVELS + name);
         } else if (route.startsWith(EditorRoutes.LEVELS)) {
@@ -173,7 +173,7 @@ final class EditorPages {
             ConfigurationSection items = draft.document.getConfigurationSection("items");
             if (items != null) {
                 for (String material : items.getKeys(false)) {
-                    result.add(new Entry(Material.valueOf(material), ConfigFields.label(material),
+                    result.add(new Entry(ConfigValues.material(material, "items." + material), ConfigFields.label(material),
                                          Arrays.asList("Maximum enchantment levels for this item, not XP prices.", LoreStyle.action("Left-click to choose an enchantment."), LoreStyle.action("Right-click to delete this item's overrides.")),
                                          () -> editor.navigate(draft, EditorRoutes.ITEM + material), () -> {
                         draft.document.set(ITEM_PATH + material, null);
@@ -183,15 +183,10 @@ final class EditorPages {
             }
             result.add(new Entry(Material.SLIME_BALL, "Add item type",
                                  Arrays.asList("Set a maximum enchantment level, not an XP price.", LoreStyle.info("Example", "Diamond Sword -> Sharpness -> 10."), "0 disables; reset inherits the enchantment cap.",
-                                               "BOOK covers plain and enchanted books; an ENCHANTED_BOOK cap takes priority.", LoreStyle.action("Left-click to enter an item type.")), () -> editor.prompt(draft,
-                                                                                                                                                                                                           "Maximum enchantment level per item, not XP price: enter an item type such as DIAMOND_SWORD, then choose Sharpness and enter 10. 0 disables; reset inherits the enchantment cap. Blank is not allowed.",
-                                                                                                                                                                                                           input -> {
-                                                                                                                                                                                                               String material = ConfigValues.material(
-                                                                                                                                                                                                                                                     input.toUpperCase(Locale.ROOT),
-                                                                                                                                                                                                                                                     "Item type")
-                                                                                                                                                                                                                                             .name();
-                                                                                                                                                                                                               draft.route = EditorRoutes.PICK + material;
-                                                                                                                                                                                                           }), null));
+                                               "BOOK covers plain and enchanted books; an ENCHANTED_BOOK cap takes priority.", LoreStyle.action("Left-click to enter an item type.")),
+                                 () -> editor.prompt(draft,
+                                                     "Maximum enchantment level per item, not XP price: enter an item type such as DIAMOND_SWORD, then choose Sharpness and enter 10. 0 disables; reset inherits the enchantment cap. Blank is not allowed.",
+                                                     input -> draft.route = EditorRoutes.PICK + itemKey(draft, input)), null));
         } else if (route.startsWith(EditorRoutes.ITEM)) {
             String material = route.substring(EditorRoutes.ITEM.length());
             String path = ITEM_PATH + material + ".max-levels";
@@ -207,12 +202,25 @@ final class EditorPages {
         }
     }
 
+    private static String itemKey(Draft draft, String input) {
+        Material selected = ConfigValues.material(input.toUpperCase(Locale.ROOT), "Item type");
+        ConfigurationSection items = draft.document.getConfigurationSection("items");
+        if (items != null) {
+            for (String key : items.getKeys(false)) {
+                if (ConfigValues.material(key, ITEM_PATH + key) == selected) {
+                    return key;
+                }
+            }
+        }
+        return selected.name();
+    }
+
     private void appearanceEntries(List<Entry> result, Draft draft) {
         String route = draft.route;
         if (route.equals(EditorRoutes.UI)) {
             addFields(result, draft, fields.leaves("ui"));
-            category(result, draft, "Lore formatting", Material.SIGN, "Shared instruction prefix and role colors for operator and table lore.", EditorRoutes.LORE_STYLE);
-            category(result, draft, "Headings", Material.SIGN, "Titles for each enchanting step.", EditorRoutes.TITLES);
+            category(result, draft, "Lore formatting", Material.OAK_SIGN, "Shared instruction prefix and role colors for operator and table lore.", EditorRoutes.LORE_STYLE);
+            category(result, draft, "Headings", Material.OAK_SIGN, "Titles for each enchanting step.", EditorRoutes.TITLES);
             category(result, draft, "Buttons and decorations", Material.ITEM_FRAME, "Item, variant, display name and lore.", EditorRoutes.ICONS);
             result.add(new Entry(Material.BUCKET, "Use default appearance",
                                  Arrays.asList("Remove all menu appearance overrides, including height.", "Restore shipped lore, shared prefix and role colors.", LoreStyle.action("Left-click to restore default appearance.")), () -> {
@@ -364,7 +372,7 @@ final class EditorPages {
                 return Material.LEVER;
             case INTEGER:
             case DECIMAL:
-                return Material.EXP_BOTTLE;
+                return Material.EXPERIENCE_BOTTLE;
             case SOUND:
                 return Material.NOTE_BLOCK;
             default:

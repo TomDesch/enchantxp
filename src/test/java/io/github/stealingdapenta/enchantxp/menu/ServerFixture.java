@@ -12,18 +12,27 @@ import static io.github.stealingdapenta.enchantxp.testsupport.YamlDocuments.yaml
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Keyed;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Server;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockType;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.enchantments.EnchantmentTarget;
 import org.bukkit.entity.HumanEntity;
@@ -38,12 +47,15 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemFactory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.ItemType;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
 import org.bukkit.plugin.SimplePluginManager;
@@ -54,24 +66,30 @@ import static org.mockito.Mockito.*;
 
 public final class ServerFixture {
     public static final String LEGACY_PRICING = "config-version: 1\nbookshelf-pricing:\n  enabled: false\n";
-    private static final Server SERVER = mock(Server.class);
-    public static final Enchantment SHARPNESS = new TestEnchantment(16, "DAMAGE_ALL", 5);
-    public static final Enchantment SMITE = new TestEnchantment(17, "DAMAGE_UNDEAD", 5);
-    public static final Enchantment UNBREAKING = new TestEnchantment(34, "DURABILITY", 3);
-    public static final Enchantment CUSTOM = new TestEnchantment(900, "TEST_CUSTOM", 5);
+    private static final Map<Class<?>, Registry<?>> REGISTRIES = new HashMap<>();
+    private static final Server SERVER = mock(Server.class, call -> {
+        if (call.getMethod().getName().equals("getRegistry")) {
+            Class<?> type = call.getArgument(0);
+            Registry<?> registry = REGISTRIES.get(type);
+            if (registry == null) {
+                registry = registry(type);
+                REGISTRIES.put(type, registry);
+            }
+            return registry;
+        }
+        return RETURNS_DEFAULTS.answer(call);
+    });
+    public static final Enchantment SHARPNESS;
+    public static final Enchantment SMITE;
+    public static final Enchantment UNBREAKING;
+    public static final Enchantment CUSTOM;
     static {
         when(SERVER.getLogger()).thenReturn(Logger.getLogger("EnchantXP-test"));
         Bukkit.setServer(SERVER);
-        Enchantment.registerEnchantment(SHARPNESS);
-        Enchantment.registerEnchantment(SMITE);
-        Enchantment.registerEnchantment(UNBREAKING);
-        Enchantment.registerEnchantment(CUSTOM);
-        int id = 100;
-        for (String name : Enchantments.names()) {
-            if (Enchantment.getByName(name) == null) {
-                Enchantment.registerEnchantment(new TestEnchantment(id++, name, 3));
-            }
-        }
+        SHARPNESS = Enchantments.byName("DAMAGE_ALL");
+        SMITE = Enchantments.byName("DAMAGE_UNDEAD");
+        UNBREAKING = Enchantments.byName("DURABILITY");
+        CUSTOM = SERVER.getRegistry(Enchantment.class).get(NamespacedKey.fromString("test:sharpness"));
     }
     public final Plugin plugin = mock(Plugin.class);
     public final Player player = mock(Player.class);
@@ -109,15 +127,20 @@ public final class ServerFixture {
         ItemFactory factory = mock(ItemFactory.class);
         when(SERVER.getItemFactory()).thenReturn(factory);
         when(factory.getItemMeta(any(Material.class))).thenAnswer(call ->
-                call.getArgument(0) == Material.ENCHANTED_BOOK ? new MemoryBookMeta() : new MemoryItemMeta());
+                (call.getArgument(0) == Material.ENCHANTED_BOOK ? new MemoryBookMeta() : new MemoryItemMeta()).meta());
         when(factory.isApplicable(any(ItemMeta.class), any(Material.class))).thenReturn(true);
         when(factory.asMetaFor(any(ItemMeta.class), any(Material.class))).thenAnswer(call -> {
             ItemMeta meta = call.getArgument(0);
-            if (call.getArgument(1) == Material.ENCHANTED_BOOK && meta instanceof MemoryItemMeta &&
-                    !(meta instanceof MemoryBookMeta)) {
+            if (call.getArgument(1) == Material.ENCHANTED_BOOK && !(meta instanceof EnchantmentStorageMeta)) {
                 MemoryBookMeta book = new MemoryBookMeta();
-                ((MemoryItemMeta) meta).copyTo(book);
-                return book;
+                if (meta != null) {
+                    book.setDisplayName(meta.getDisplayName());
+                    book.setItemName(meta.getItemName());
+                    book.setLore(meta.getLore());
+                    book.setUnbreakable(meta.isUnbreakable());
+                    book.addItemFlags(meta.getItemFlags().toArray(new org.bukkit.inventory.ItemFlag[0]));
+                }
+                return book.meta();
             }
             return meta.clone();
         });
@@ -135,9 +158,11 @@ public final class ServerFixture {
         doAnswer(call -> { items.put(call.getArgument(0), call.getArgument(1)); writes++; return null; }).when(inventory).setItem(anyInt(), nullable(ItemStack.class));
         when(player.getLocation()).thenAnswer(call -> new Location(world, 0.5, 64, 1.5));
         when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
         when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(block);
         when(world.getBlockAt(any(Location.class))).thenReturn(block);
-        when(block.getType()).thenReturn(Material.ENCHANTMENT_TABLE);
+        when(block.getType()).thenReturn(Material.ENCHANTING_TABLE);
         when(block.getLocation()).thenAnswer(call -> new Location(world, 0, 64, 0));
         when(player.getLevel()).thenAnswer(call -> level);
         when(player.getExp()).thenAnswer(call -> progress);
@@ -196,7 +221,7 @@ public final class ServerFixture {
     }
 
     public void openTable() {
-        dispatchInteraction(new PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, items.get(0), block, BlockFace.UP));
+        dispatchInteraction(new PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, items.get(0), block, BlockFace.UP, EquipmentSlot.HAND));
         tick();
     }
 
@@ -258,7 +283,7 @@ public final class ServerFixture {
 
     private static boolean metaEquals(ItemMeta first, ItemMeta second) {
         MemoryItemMeta empty = new MemoryItemMeta();
-        return (first == null ? empty : first).equals(second == null ? empty : second);
+        return (first == null ? empty.serialize() : first.serialize()).equals(second == null ? empty.serialize() : second.serialize());
     }
 
     private static Inventory inventory(InventoryHolder holder, int size) {
@@ -283,29 +308,123 @@ public final class ServerFixture {
         return result;
     }
 
-    public final class View extends InventoryView {
+    public final class View implements InventoryView {
         private final Inventory top;
-        public View(Inventory top) { this.top = top; }
+        private final Player owner;
+        private final Inventory bottom;
+        private String title = "";
+        public View(Inventory top) { this(top, inventory, player); }
+        public View(Inventory top, Inventory bottom, Player owner) { this.top = top; this.bottom = bottom; this.owner = owner; }
         @Override public Inventory getTopInventory() { return top; }
-        @Override public Inventory getBottomInventory() { return inventory; }
-        @Override public HumanEntity getPlayer() { return player; }
+        @Override public Inventory getBottomInventory() { return bottom; }
+        @Override public HumanEntity getPlayer() { return owner; }
         @Override public InventoryType getType() { return InventoryType.CHEST; }
+        @Override public void setItem(int slot, ItemStack item) { getInventory(slot).setItem(convertSlot(slot), item); }
+        @Override public ItemStack getItem(int slot) { return getInventory(slot).getItem(convertSlot(slot)); }
+        @Override public void setCursor(ItemStack item) { owner.setItemOnCursor(item); }
+        @Override public ItemStack getCursor() { return owner.getItemOnCursor(); }
+        @Override public Inventory getInventory(int slot) { return slot < 0 ? null : slot < top.getSize() ? top : bottom; }
+        @Override public int convertSlot(int slot) {
+            int offset = slot - top.getSize();
+            return offset < 0 ? slot : offset < 27 ? offset + 9 : offset - 27;
+        }
+        @Override public InventoryType.SlotType getSlotType(int slot) { return InventoryType.SlotType.CONTAINER; }
+        @Override public void close() { owner.closeInventory(); }
+        @Override public int countSlots() { return top.getSize() + bottom.getSize(); }
+        @Override public boolean setProperty(Property property, int value) { return false; }
+        @Override public String getTitle() { return title; }
+        @Override public String getOriginalTitle() { return ""; }
+        @Override public void setTitle(String value) { title = value; }
+    }
+
+    private static Registry<?> registry(Class<?> type) {
+        if (type == Enchantment.class) {
+            return new TestRegistry<>(key -> new TestEnchantment(key));
+        }
+        if (type == Sound.class) {
+            return new TestRegistry<>(key -> switch (key.toString()) {
+                case "minecraft:ui.button.click", "minecraft:block.enchantment_table.use",
+                     "minecraft:entity.villager.no", "minecraft:block.note_block.harp",
+                     "minecraft:item.lead.untied", "minecraft:item.lead.tied" -> new TestSound(key);
+                default -> null;
+            });
+        }
+        if (type == ItemType.class) {
+            return new TestRegistry<>(key -> {
+                Material material = Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
+                if (material == null || material == Material.WATER) {
+                    return null;
+                }
+                return mock(ItemType.class, call -> switch (call.getMethod().getName()) {
+                    case "getMaxStackSize" -> 64;
+                    case "getMaxDurability" -> switch (material) {
+                        case DIAMOND_SWORD -> (short) 1561;
+                        case WOODEN_SWORD -> (short) 59;
+                        default -> (short) 0;
+                    };
+                    default -> RETURNS_DEFAULTS.answer(call);
+                });
+            });
+        }
+        if (type == BlockType.class) {
+            return new TestRegistry<>(key -> mock(BlockType.class, call -> switch (call.getMethod().getName()) {
+                case "isAir" -> key.getKey().equals("air") || key.getKey().equals("cave_air") || key.getKey().equals("void_air");
+                default -> RETURNS_DEFAULTS.answer(call);
+            }));
+        }
+        return new TestRegistry<Keyed>(key -> null);
+    }
+
+    private static final class TestRegistry<T extends Keyed> implements Registry<T> {
+        private final Map<NamespacedKey, T> values = new HashMap<>();
+        private final Function<NamespacedKey, T> factory;
+        TestRegistry(Function<NamespacedKey, T> factory) { this.factory = factory; }
+        @Override public T get(NamespacedKey key) {
+            T value = values.get(key);
+            if (value == null) {
+                value = factory.apply(key);
+                if (value != null) {
+                    values.put(key, value);
+                }
+            }
+            return value;
+        }
+        @Override public T getOrThrow(NamespacedKey key) {
+            // Unused static API constants need not be present in this fixture.
+            return key.getKey().contains(".") ? get(key) : values.get(key);
+        }
+        @Override public Stream<T> stream() { return values.values().stream(); }
+        @Override public Iterator<T> iterator() { return stream().iterator(); }
+    }
+
+    private record TestSound(NamespacedKey key) implements Sound {
+        @Override public NamespacedKey getKey() { return key; }
+        @Override public NamespacedKey getKeyOrNull() { return key; }
+        @Override public NamespacedKey getKeyOrThrow() { return key; }
+        @Override public boolean isRegistered() { return true; }
+        @Override public String name() { return key.getKey(); }
+        @Override public int ordinal() { return 0; }
+        @Override public int compareTo(Sound other) { return name().compareTo(other.name()); }
     }
 
     private static final class TestEnchantment extends Enchantment {
-        private final String name;
-        private final int maximum;
-        TestEnchantment(int id, String name, int maximum) { super(id); this.name = name; this.maximum = maximum; }
-        @Override public String getName() { return name; }
-        @Override public int getMaxLevel() { return maximum; }
+        private final NamespacedKey key;
+        TestEnchantment(NamespacedKey key) { this.key = key; }
+        @Override public NamespacedKey getKey() { return key; }
+        @Override public NamespacedKey getKeyOrNull() { return key; }
+        @Override public NamespacedKey getKeyOrThrow() { return key; }
+        @Override public boolean isRegistered() { return true; }
+        @Override public String getTranslationKey() { return "enchantment." + key.getNamespace() + "." + key.getKey(); }
+        @Override public String getName() { return key.getKey(); }
+        @Override public int getMaxLevel() { return this == ServerFixture.SHARPNESS || this == ServerFixture.SMITE || this == CUSTOM ? 5 : 3; }
         @Override public int getStartLevel() { return 1; }
         @Override public EnchantmentTarget getItemTarget() { return EnchantmentTarget.WEAPON; }
         @Override public boolean isTreasure() { return false; }
         @Override public boolean isCursed() { return false; }
-        @Override public boolean conflictsWith(Enchantment other) { return this == SMITE && other.equals(SHARPNESS); }
+        @Override public boolean conflictsWith(Enchantment other) { return this == ServerFixture.SMITE && other.equals(ServerFixture.SHARPNESS); }
         @Override public boolean canEnchantItem(ItemStack item) {
-            return (this == SHARPNESS || this == SMITE || this == UNBREAKING || this == CUSTOM) &&
-                    item.getType() == Material.DIAMOND_SWORD;
+            return ((this == ServerFixture.SHARPNESS || this == ServerFixture.SMITE || this == ServerFixture.UNBREAKING || this == CUSTOM) && item.getType() == Material.DIAMOND_SWORD) ||
+                    (key.getKey().equals("riptide") && item.getType() == Material.TRIDENT);
         }
     }
 }

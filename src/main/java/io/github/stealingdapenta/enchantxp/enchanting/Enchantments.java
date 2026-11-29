@@ -8,18 +8,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
+import org.bukkit.Bukkit;
+import org.bukkit.Keyed;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * Vanilla 1.12.2 catalogue and non-mutating item legality checks; custom enchantment effects are outside this contract.
+ * Vanilla 26.3 catalogue and non-mutating item legality checks.
  */
 public final class Enchantments {
 
     private static final Map<String, String> CATALOGUE;
-    private static final Set<String> VANILLA;
+    private static final Map<NamespacedKey, String> CONFIG_NAMES;
 
     static {
         Map<String, String> catalogue = new LinkedHashMap<>();
@@ -53,8 +56,23 @@ public final class Enchantments {
         catalogue.put("LURE", "lure");
         catalogue.put("MENDING", "mending");
         catalogue.put("VANISHING_CURSE", "vanishing_curse");
+        catalogue.put("LOYALTY", "loyalty");
+        catalogue.put("IMPALING", "impaling");
+        catalogue.put("RIPTIDE", "riptide");
+        catalogue.put("CHANNELING", "channeling");
+        catalogue.put("MULTISHOT", "multishot");
+        catalogue.put("QUICK_CHARGE", "quick_charge");
+        catalogue.put("PIERCING", "piercing");
+        catalogue.put("DENSITY", "density");
+        catalogue.put("BREACH", "breach");
+        catalogue.put("WIND_BURST", "wind_burst");
+        catalogue.put("LUNGE", "lunge");
+        catalogue.put("SOUL_SPEED", "soul_speed");
+        catalogue.put("SWIFT_SNEAK", "swift_sneak");
         CATALOGUE = Collections.unmodifiableMap(catalogue);
-        VANILLA = CATALOGUE.keySet();
+        Map<NamespacedKey, String> configNames = new LinkedHashMap<>();
+        catalogue.forEach((name, slug) -> configNames.put(NamespacedKey.minecraft(slug), name));
+        CONFIG_NAMES = Collections.unmodifiableMap(configNames);
     }
 
     static Map<String, String> permissionSlugs() {
@@ -62,6 +80,25 @@ public final class Enchantments {
     }
 
     private Enchantments() {
+    }
+
+    /** Resolves a schema-1 identifier against the live Bukkit registry. Unknown identifiers return null. */
+    public static Enchantment byName(String name) {
+        String slug = CATALOGUE.get(name);
+        return slug == null ? null : registered(NamespacedKey.minecraft(slug));
+    }
+
+    /** Returns the schema-1 identifier, or null for a missing or non-vanilla key. */
+    public static String configName(Enchantment enchantment) {
+        return enchantment == null ? null : CONFIG_NAMES.get(key(enchantment));
+    }
+
+    private static NamespacedKey key(Keyed entry) {
+        return entry.getKey();
+    }
+
+    private static Enchantment registered(NamespacedKey key) {
+        return Bukkit.getRegistry(Enchantment.class).get(key);
     }
 
     /** Tests a nullable input stack against vanilla caps, book metadata and pairwise enchantment consistency. */
@@ -78,7 +115,7 @@ public final class Enchantments {
     }
 
     private static boolean supportedStack(ItemStack item) {
-        if (item == null || item.getAmount() < 1 || item.getAmount() > (item.getType() == Material.BOOK ? Material.BOOK.getMaxStackSize() : 1) || item.getType() == Material.AIR || item.getType() == Material.BOOK_AND_QUILL
+        if (item == null || item.getAmount() < 1 || item.getAmount() > (item.getType() == Material.BOOK ? Material.BOOK.getMaxStackSize() : 1) || item.getType().isAir() || item.getType() == Material.WRITABLE_BOOK
                 || item.getType() == Material.WRITTEN_BOOK) {
             return false;
         }
@@ -91,12 +128,16 @@ public final class Enchantments {
     }
 
     private static boolean applicable(ItemStack item) {
-        boolean applicable = book(item);
-        for (String name : VANILLA) {
-            Enchantment candidate = Enchantment.getByName(name);
-            applicable |= vanilla(candidate) && candidate.canEnchantItem(item);
+        if (book(item)) {
+            return true;
         }
-        return applicable;
+        for (NamespacedKey key : CONFIG_NAMES.keySet()) {
+            Enchantment candidate = registered(key);
+            if (candidate != null && candidate.canEnchantItem(item)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean consistentEnchantments(ItemStack item, EnchantPolicy policy) {
@@ -133,8 +174,8 @@ public final class Enchantments {
             return Collections.emptyList();
         }
         List<Enchantment> result = new ArrayList<>();
-        for (String name : VANILLA) {
-            Enchantment enchantment = Enchantment.getByName(name);
+        for (NamespacedKey key : CONFIG_NAMES.keySet()) {
+            Enchantment enchantment = registered(key);
             if (enchantment == null) {
                 continue;
             }
@@ -142,7 +183,7 @@ public final class Enchantments {
                 result.add(enchantment);
             }
         }
-        result.sort(Comparator.comparing(Enchantment::getName));
+        result.sort(Comparator.comparing(Enchantments::configName));
         return Collections.unmodifiableList(result);
     }
 
@@ -185,7 +226,7 @@ public final class Enchantments {
 
     /** Returns the immutable supported vanilla name set shared with the stable permission-slug catalogue. */
     public static Set<String> names() {
-        return VANILLA;
+        return CATALOGUE.keySet();
     }
 
     /** Tests whether a nonnull item is a plain or enchanted book, independent of stack legality. */
@@ -212,8 +253,8 @@ public final class Enchantments {
         if (!supported(item, policy)) {
             return false;
         }
-        for (String name : VANILLA) {
-            Enchantment enchantment = Enchantment.getByName(name);
+        for (NamespacedKey key : CONFIG_NAMES.keySet()) {
+            Enchantment enchantment = registered(key);
             if (vanilla(enchantment) && legal(item, enchantment, Math.max(enchantment.getStartLevel(), level(item, enchantment) + 1), policy)) {
                 return true;
             }
@@ -222,7 +263,8 @@ public final class Enchantments {
     }
 
     private static boolean vanilla(Enchantment enchantment) {
-        return enchantment != null && VANILLA.contains(enchantment.getName()) && Enchantment.getByName(enchantment.getName()) == enchantment;
+        String name = configName(enchantment);
+        return name != null && byName(name) == enchantment;
     }
 
     private static boolean conflicts(Enchantment first, Enchantment second) {

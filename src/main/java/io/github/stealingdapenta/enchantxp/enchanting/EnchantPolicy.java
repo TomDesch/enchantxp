@@ -86,7 +86,9 @@ public final class EnchantPolicy {
                         values.put(name, cap(caps.get(name), name, caps.getCurrentPath() + "." + name));
                     }
                 }
-                items.put(material, Collections.unmodifiableMap(values));
+                if (items.putIfAbsent(material, Collections.unmodifiableMap(values)) != null) {
+                    throw new IllegalArgumentException(path + " duplicates a cap section for " + material.name());
+                }
             }
         }
         return items;
@@ -99,7 +101,8 @@ public final class EnchantPolicy {
      * @return a cap in `0..255`; zero disallows purchasing, not possession
      */
     public int maximum(Material material, Enchantment enchantment) {
-        if (Boolean.FALSE.equals(enabled.get(enchantment.getName()))) {
+        String name = Enchantments.configName(enchantment);
+        if (name == null || Boolean.FALSE.equals(enabled.get(name))) {
             return 0;
         }
 
@@ -108,16 +111,16 @@ public final class EnchantPolicy {
             material = Material.ENCHANTED_BOOK;
         }
         Map<String, Integer> overrides = items.get(material);
-        if (overrides != null && overrides.containsKey(enchantment.getName())) {
-            return overrides.get(enchantment.getName());
+        if (overrides != null && overrides.containsKey(name)) {
+            return overrides.get(name);
         }
         if (material == Material.ENCHANTED_BOOK) {
             Map<String, Integer> books = items.get(Material.BOOK);
-            if (books != null && books.containsKey(enchantment.getName())) {
-                return books.get(enchantment.getName());
+            if (books != null && books.containsKey(name)) {
+                return books.get(name);
             }
         }
-        return limits.getOrDefault(enchantment.getName(), enchantment.getMaxLevel());
+        return limits.getOrDefault(name, enchantment.getMaxLevel());
     }
 
     int registryMaximum(Enchantment enchantment) {
@@ -132,13 +135,13 @@ public final class EnchantPolicy {
     static void requireName(String name, String path) {
         if (!Enchantments.names()
                          .contains(name)) {
-            throw new IllegalArgumentException(path + " is not a vanilla 1.12.2 enchantment name");
+            throw new IllegalArgumentException(path + " is not a supported vanilla enchantment identifier");
         }
     }
 
     private static int cap(Object value, String name, String path) {
         int cap = NumericRule.LEVEL_CAP.readInteger(value, path);
-        Enchantment enchantment = Enchantment.getByName(name);
+        Enchantment enchantment = Enchantments.byName(name);
         int start = enchantment == null ? 1 : enchantment.getStartLevel();
         if (cap != 0 && cap < start) {
             throw new IllegalArgumentException(path + " must be 0 or at least " + start);

@@ -19,7 +19,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -34,7 +33,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
@@ -371,7 +369,7 @@ final class ConfigEditor implements Listener {
         holder.inventory = inventory;
         for (int slot = 0; slot < 54; slot++) {
             boolean border = slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8;
-            inventory.setItem(slot, icon(holder.style, Material.STAINED_GLASS_PANE, border ? 2 : 15, " ", Collections.emptyList()));
+            inventory.setItem(slot, icon(holder.style, border ? Material.MAGENTA_STAINED_GLASS_PANE : Material.BLACK_STAINED_GLASS_PANE, " ", Collections.emptyList()));
         }
         for (int offset = 0; offset < PAGE_SIZE && draft.page * PAGE_SIZE + offset < entries.size(); offset++) {
             int slot = 10 + (offset / 7) * 9 + offset % 7;
@@ -411,7 +409,7 @@ final class ConfigEditor implements Listener {
         }, null));
         put(holder, APPLY, new Entry(Material.EMERALD, "Apply and save", Arrays.asList(LoreStyle.action("Validate the whole draft, then save it."), "An exact backup is kept beside config.yml.", "Saving may reformat YAML and remove comments.",
                                                                                        "Nothing is written until you choose this."), () -> coordinator.save(draft), null));
-        holder.inventory.setItem(4, icon(holder.style, Material.BOOK_AND_QUILL, 0, "Your settings draft",
+        holder.inventory.setItem(4, icon(holder.style, Material.WRITABLE_BOOK, "Your settings draft",
                                          Arrays.asList(LoreStyle.number("Page", (draft.page + 1) + " of " + pageCount), "Changes stay private until Apply.", LoreStyle.action("Escape to discard this draft."), "Chat prompts keep your draft.",
                                                        "Drafts expire after 15 minutes.")));
     }
@@ -447,25 +445,22 @@ final class ConfigEditor implements Listener {
 
     private void put(EditorHolder holder, int slot, Entry entry) {
         holder.entries.put(slot, entry);
-        ItemStack item = icon(holder.style, entry.material, 0, entry.name, entry.lore, entry.glowing);
+        ItemStack item = icon(holder.style, entry.material, entry.name, entry.lore, entry.glowing);
         holder.inventory.setItem(slot, item);
     }
 
-    private ItemStack icon(LoreStyle style, Material material, int data, String name, List<String> lines) {
-        return icon(style, material, data, name, lines, false);
+    private ItemStack icon(LoreStyle style, Material material, String name, List<String> lines) {
+        return icon(style, material, name, lines, false);
     }
 
-    private ItemStack icon(LoreStyle style, Material material, int data, String name, List<String> lines, boolean glowing) {
-        ItemStack item = new ItemStack(material, 1, (short) data);
+    private ItemStack icon(LoreStyle style, Material material, String name, List<String> lines, boolean glowing) {
+        ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             throw new IllegalStateException("Server did not provide item metadata");
         }
         if (glowing) {
-            if (!meta.addEnchant(Enchantment.DURABILITY, 1, true)) {
-                throw new IllegalStateException("Server rejected editor glow");
-            }
-            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+            meta.setEnchantmentGlintOverride(true);
         }
         List<String> lore = style.editorLines(lines);
         MenuText.decorate(item, meta, color("&d" + name), lore);

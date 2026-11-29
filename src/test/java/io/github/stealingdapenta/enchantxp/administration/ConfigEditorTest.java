@@ -798,7 +798,7 @@ class ConfigEditorTest {
         editor.resume(fixture.player);
         clickNamed("Add item type");
         input("not-a-material");
-        verify(fixture.player, atLeastOnce()).sendMessage(contains("legacy item"));
+        verify(fixture.player, atLeastOnce()).sendMessage(contains("modern item material"));
         input("diamond_sword");
         clickNamed("Sharpness");
         input("3");
@@ -806,6 +806,21 @@ class ConfigEditorTest {
         click(findSlot("Sharpness"), ClickType.RIGHT);
         assertFalse(draft().document.contains("items.DIAMOND_SWORD.max-levels.DAMAGE_ALL", true));
         assertFalse(draft().document.contains("items.BOOK", true));
+    }
+
+    @Test
+    void addingModernItemNameUpdatesAnExistingLegacyAliasSection() throws Exception {
+        open();
+        draft().document.set("items.WOOD_SWORD.max-levels.DAMAGE_ALL", 2);
+        clickNamed("Item limits");
+        clickNamed("Add item type");
+        input("wooden_sword");
+        clickNamed("Sharpness");
+        input("4");
+
+        assertEquals(4, draft().document.getInt("items.WOOD_SWORD.max-levels.DAMAGE_ALL"));
+        assertFalse(draft().document.contains("items.WOODEN_SWORD", true));
+        assertEquals(4, Settings.read(draft().document).policy().maximum(Material.WOODEN_SWORD, ServerFixture.SHARPNESS));
     }
 
     @Test
@@ -881,8 +896,7 @@ class ConfigEditorTest {
         finishSave();
         Settings applied = Settings.read(yaml(contents()));
         ItemStack back = applied.text().icon("back", Collections.emptyMap());
-        assertEquals(Material.STONE, back.getType());
-        assertEquals(5, back.getDurability());
+        assertEquals(Material.ANDESITE, back.getType());
         assertEquals(ChatColor.AQUA + "Go back", back.getItemMeta().getDisplayName());
     }
 
@@ -1166,7 +1180,11 @@ class ConfigEditorTest {
             }
         }
         ConfigFields.Field data = fields.leaves("ui.icons.confirm").stream().filter(field -> field.path.endsWith(".data")).findFirst().get();
-        assertNumericAgreement(data, new String[]{"0", "32767"}, new String[]{"-1", "32768"});
+        assertNumericAgreement(data, new String[]{"0"}, new String[]{"-1", "32768"});
+        YamlConfiguration decoration = yaml("base-xp: 1\nmax-cost: -1\nui:\n  icons:\n    confirm:\n      material: DIAMOND_SWORD\n      data: 1561\n");
+        assertDoesNotThrow(() -> Settings.read(decoration));
+        decoration.set(data.path, 1562);
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> Settings.read(decoration)).getMessage().contains(data.path));
     }
 
     @Test
@@ -1386,15 +1404,15 @@ class ConfigEditorTest {
             when(Bukkit.getItemFactory().isApplicable(any(ItemMeta.class), any(Material.class)))
                     .thenAnswer(call -> {
                         ItemMeta meta = call.getArgument(0);
-                        return rejectGlow || !meta.hasEnchant(Enchantment.DURABILITY);
+                        return rejectGlow || !Boolean.TRUE.equals(meta.getEnchantmentGlintOverride());
                     });
             if (rejectGlow) {
                 when(Bukkit.getItemFactory().getItemMeta(any(Material.class))).thenAnswer(call -> new MemoryItemMeta() {
                     @Override
-                    public boolean addEnchant(Enchantment enchantment, int level, boolean ignore) {
-                        return false;
+                    public void setEnchantmentGlintOverride(Boolean value) {
+                        throw new IllegalStateException("Server rejected editor glow");
                     }
-                });
+                }.meta());
             }
             IllegalStateException failure = assertThrows(IllegalStateException.class, () -> editor.show(owner));
             assertTrue(failure.getMessage().contains(rejectGlow ? "glow" : "metadata"));
@@ -1416,8 +1434,8 @@ class ConfigEditorTest {
         assertFalse(disabled.getItemMeta().hasEnchants());
         clickNamed("Check level permissions");
         ItemStack enabled = fixture.view.getTopInventory().getItem(findSlot("Check level permissions"));
-        assertTrue(enabled.getItemMeta().hasEnchant(Enchantment.DURABILITY));
-        assertTrue(enabled.getItemMeta().hasItemFlag(ItemFlag.HIDE_ENCHANTS));
+        assertEquals(Boolean.TRUE, enabled.getItemMeta().getEnchantmentGlintOverride());
+        assertFalse(enabled.getItemMeta().hasEnchants());
         assertTrue(enabled.getItemMeta().hasItemFlag(ItemFlag.HIDE_ATTRIBUTES));
         String lore = String.join("\n", enabled.getItemMeta().getLore());
         assertTrue(lore.contains(ChatColor.GREEN + "Enabled"));
@@ -1456,7 +1474,7 @@ class ConfigEditorTest {
         } while (true);
         List<String> expected = new ArrayList<>(names);
         expected.sort(String.CASE_INSENSITIVE_ORDER);
-        assertEquals(30, names.size());
+        assertEquals(43, names.size());
         assertEquals(expected, names);
         editor.navigate(owner, "messages");
         assertFalse(owner.alphabetical.contains("messages"));

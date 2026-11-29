@@ -8,6 +8,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "io/github/stealingdapenta/enchantxp/"
 MAIN = "io.github.stealingdapenta.enchantxp.EnchantXpPlugin"
+API_VERSION = "26.3"
+JAVA_RELEASE = "25"
+BYTECODE_MAJOR = 69
+SPIGOT_API = "26.3-R0.1-20261123.204233-11"
 FORBIDDEN_REFERENCES = (
     b"io/papermc/", b"com/destroystokyo/paper/", b"net/minecraft/",
     b"org/bukkit/craftbukkit/", b"org/bukkit/persistence/", b"java/lang/reflect/",
@@ -42,33 +46,38 @@ def inspect_jar(artifact, version):
                     not name.endswith("Test.class"), "Bundled test class: " + name)
             data = jar.read(name)
             require(len(data) >= 8 and data[:4] == b"\xca\xfe\xba\xbe", "Invalid class: " + name)
-            major = struct.unpack(">H", data[6:8])[0]
-            require(major == 52, "Expected bytecode 52, got " + str(major) + ": " + name)
+            minor, major = struct.unpack(">HH", data[4:8])
+            require(major == BYTECODE_MAJOR and minor == 0, f"Expected bytecode {BYTECODE_MAJOR}.0, got {major}.{minor}: {name}")
             require(not any(reference in data for reference in FORBIDDEN_REFERENCES), "Forbidden runtime reference: " + name)
             classes += 1
         require(classes > 0, "No plugin bytecode")
         require(MAIN.replace(".", "/") + ".class" in names, "Missing main class")
         metadata = jar.read("plugin.yml").decode("utf-8")
-        require(not re.search(r"(?m)^\s*api-version\s*:", metadata), "1.12.2 must not declare api-version")
+        api_lines = re.findall(r"(?m)^api-version[ \t]*:[ \t]*([^\r\n]*)", metadata)
+        require(api_lines == [f"'{API_VERSION}'"], f"Expected exactly one quoted api-version '{API_VERSION}'")
         for key, value in (("name", "EnchantXP"), ("version", version), ("main", MAIN)):
             require(re.search(r"(?m)^" + key + r":\s*" + re.escape(value) + r"\s*$", metadata), "Incorrect plugin " + key)
         embedded = ET.fromstring(jar.read("META-INF/maven/io.github.stealingdapenta/enchantxp/pom.xml"))
         require(embedded.findtext("m:version", namespaces=NS) == version, "Embedded Maven version mismatch")
-        require(embedded.findtext("m:properties/m:maven.compiler.release", namespaces=NS) == "8", "Compiler release mismatch")
+        require(embedded.findtext("m:properties/m:maven.compiler.release", namespaces=NS) == JAVA_RELEASE, "Compiler release mismatch")
+        require(embedded.findtext("m:properties/m:spigot.version", namespaces=NS) == SPIGOT_API, "Spigot API pin mismatch")
+        dependency = embedded.find("m:dependencies/m:dependency[m:artifactId='spigot-api']", namespaces=NS)
+        require(dependency is not None and
+                dependency.findtext("m:groupId", namespaces=NS) == "org.spigotmc" and
+                dependency.findtext("m:scope", namespaces=NS) == "provided" and
+                dependency.findtext("m:version", namespaces=NS) == "${spigot.version}", "Expected provided pinned Spigot API")
         properties = jar.read("META-INF/maven/io.github.stealingdapenta/enchantxp/pom.properties").decode("utf-8")
-        require("version=" + version in properties, "Maven properties version mismatch")
+        require("version=" + version in properties.splitlines(), "Maven properties version mismatch")
         return classes
 
 
 def main():
     pom = ET.parse(ROOT / "pom.xml").getroot()
     version = pom.findtext("m:version", namespaces=NS)
-    artifacts = list((ROOT / "target").glob("enchantxp-*.jar"))
-    require(len(artifacts) == 1, "Expected exactly one upload JAR: " + str(artifacts))
-    artifact = artifacts[0]
-    require(artifact.name == "enchantxp-" + version + ".jar", "Unexpected upload filename")
+    artifact = ROOT / "target" / f"enchantxp-{version}.jar"
+    require(artifact.is_file(), f"Missing exact upload JAR: {artifact}")
     classes = inspect_jar(artifact, version)
-    print(f"PASS: {artifact} ({classes} own classes, all bytecode 52; metadata and package/reference checks passed)")
+    print(f"PASS: {artifact} ({classes} own classes, all bytecode {BYTECODE_MAJOR}; metadata and package/reference checks passed)")
 
 
 if __name__ == "__main__":

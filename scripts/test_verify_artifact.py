@@ -33,9 +33,11 @@ class ArtifactCheckTest(unittest.TestCase):
 
     def test_metadata_resource_bytecode_and_dependency_defects_are_rejected(self):
         main = "io/github/stealingdapenta/enchantxp/EnchantXpPlugin.class"
-        for defect in ("api-version", "version", "resource", "bytecode", "server", "test", "test-support", "paper-reference", "paper-metadata"):
+        for defect in ("unquoted-api", "duplicate-api", "version", "resource", "bytecode", "preview", "spigot-pin", "server", "test", "test-support", "paper-reference", "paper-metadata"):
             entries = dict(self.entries)
-            if defect == "api-version":
+            if defect == "unquoted-api":
+                entries["plugin.yml"] = entries["plugin.yml"].replace(b"'26.3'", b"26.3")
+            elif defect == "duplicate-api":
                 entries["plugin.yml"] += b"\napi-version: 1.13\n"
             elif defect == "version":
                 entries["plugin.yml"] = entries["plugin.yml"].replace(self.version.encode(), b"0.0.0-invalid")
@@ -43,6 +45,11 @@ class ArtifactCheckTest(unittest.TestCase):
                 del entries["config.yml"]
             elif defect == "bytecode":
                 entries[main] = entries[main][:6] + bytes([0, 65]) + entries[main][8:]
+            elif defect == "preview":
+                entries[main] = entries[main][:4] + bytes([255, 255]) + entries[main][6:]
+            elif defect == "spigot-pin":
+                pom = "META-INF/maven/io.github.stealingdapenta/enchantxp/pom.xml"
+                entries[pom] = entries[pom].replace(b"26.3-R0.1-20261123.204233-11", b"26.3-R0.1-SNAPSHOT")
             elif defect == "server":
                 entries["org/bukkit/Server.class"] = entries[main]
             elif defect == "test":
