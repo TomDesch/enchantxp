@@ -102,9 +102,9 @@ function Assert-QaResult {
     }
     $summaries = [regex]::Matches($Log, '\[EnchantQA\] QA SUMMARY passed=(\d+) failed=(\d+)')
     $passes = [regex]::Matches($Log, '\[EnchantQA\] QA PASS ')
-    if ($summaries.Count -ne 1 -or $summaries[0].Groups[1].Value -ne '133' -or
-        $summaries[0].Groups[2].Value -ne '0' -or $passes.Count -ne 133) {
-        throw 'Native QA requires exactly 133 passing assertions and one zero-failure summary.'
+    if ($summaries.Count -ne 1 -or $summaries[0].Groups[1].Value -ne '140' -or
+        $summaries[0].Groups[2].Value -ne '0' -or $passes.Count -ne 140) {
+        throw 'Native QA requires exactly 140 passing assertions and one zero-failure summary.'
     }
     if ($Log -match '\[EnchantQA\].*(QA (FAIL|ERROR)|failed:|could not|did not stop|Interrupted|restoration refused)') {
         throw 'Native QA reported an assertion, lifecycle or restoration failure.'

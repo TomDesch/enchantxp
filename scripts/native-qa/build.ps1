@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'qa-controls.ps1')
 $project = Get-QaProject
-Assert-QaJava $JavaHome 21 -Compiler
+Assert-QaJava $JavaHome 25 -Compiler
 if (-not $PluginJar) { $PluginJar = $project.Plugin }
 $api = (Resolve-Path -LiteralPath $ApiJar).Path
 $plugin = (Resolve-Path -LiteralPath $PluginJar).Path
@@ -17,7 +17,7 @@ $directory = New-QaDirectory $project.Work $BuildName
 $classes = Join-Path $directory 'classes'
 New-Item -ItemType Directory $classes | Out-Null
 $classpath = "$api;$plugin"
-& (Join-Path $JavaHome 'bin\javac.exe') --release 8 -encoding UTF-8 -cp $classpath -d $classes `
+& (Join-Path $JavaHome 'bin\javac.exe') --release 25 -encoding UTF-8 -cp $classpath -d $classes `
     (Join-Path $PSScriptRoot 'EnchantQA.java') (Join-Path $PSScriptRoot 'OwnershipRegression.java')
 if ($LASTEXITCODE -ne 0) { throw "Native QA compilation failed: $LASTEXITCODE" }
 $metadata = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'plugin.yml')).Replace('@version@', $project.Version)

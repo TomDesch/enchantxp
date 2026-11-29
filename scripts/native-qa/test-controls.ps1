@@ -102,16 +102,16 @@ try {
     } finally { $exclusive.Dispose() }
     Write-Output 'PASS: shared live log reads, bounded bytes, rotation and surfaced read failures'
 
-    $log = "Done (0.250s)!`n" + ((1..133 | ForEach-Object { "[EnchantQA] QA PASS assertion $_" }) -join "`n") +
-        "`n[EnchantQA] QA SUMMARY passed=133 failed=0"
+    $log = "Done (0.250s)!`n" + ((1..140 | ForEach-Object { "[EnchantQA] QA PASS assertion $_" }) -join "`n") +
+        "`n[EnchantQA] QA SUMMARY passed=140 failed=0"
     Assert-That (Test-QaReadyLog $log) 'Burst output after Done retains readiness'
     Assert-That (-not (Test-QaReadyLog '[EnchantQA] QA PASS startup')) 'Assertions alone do not imply readiness'
     Assert-QaResult $log $true $true 0
     Assert-Throws { Assert-QaResult 'Done (0.250s)!' $true $true 0 } 'Startup-only output never passes QA'
     Assert-Throws { Assert-QaResult $log.Replace('failed=0', 'failed=1') $true $true 0 } 'Behavioral failures fail the run'
-    Assert-Throws { Assert-QaResult $log.Replace('passed=133', 'passed=132') $true $true 0 } 'Incomplete assertion set fails'
+    Assert-Throws { Assert-QaResult $log.Replace('passed=140', 'passed=139') $true $true 0 } 'Incomplete assertion set fails'
     Assert-Throws { Assert-QaResult ($log + "`n[EnchantQA] QA config writer did not stop within five seconds") $true $true 0 } 'Shutdown failures after summary fail'
-    Assert-Throws { Assert-QaResult ($log + "`n[EnchantQA] QA SUMMARY passed=133 failed=0") $true $true 0 } 'Duplicate summary fails'
+    Assert-Throws { Assert-QaResult ($log + "`n[EnchantQA] QA SUMMARY passed=140 failed=0") $true $true 0 } 'Duplicate summary fails'
     Assert-Throws { Assert-QaResult $log $false $true 0 } 'Unresponsive startup fails'
     Assert-Throws { Assert-QaResult $log $true $false 0 } 'Unverified graceful stop fails'
     Assert-Throws { Assert-QaResult $log $true $true 1 } 'Nonzero exit fails'

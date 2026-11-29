@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'qa-controls.ps1')
 $project = Get-QaProject
-Assert-QaJava $JavaHome 8
+Assert-QaJava $JavaHome 25
 if (-not $PluginJar) { $PluginJar = $project.Plugin }
 $server = (Resolve-Path -LiteralPath $ServerJar).Path
 $plugin = (Resolve-Path -LiteralPath $PluginJar).Path
@@ -49,11 +49,11 @@ max-players=1
 spawn-protection=0
 view-distance=4
 level-name=qa-world
-level-type=FLAT
+level-type=minecraft\:flat
 generate-structures=false
-gamemode=0
-difficulty=0
-motd=EnchantXP isolated native QA - Minecraft 1.12.2
+gamemode=survival
+difficulty=peaceful
+motd=EnchantXP isolated native QA - Minecraft 26.3
 "@ | Set-Content -LiteralPath (Join-Path $directory 'server.properties') -Encoding ascii
 $info = [Diagnostics.ProcessStartInfo]::new()
 $info.FileName = Join-Path $JavaHome 'bin\java.exe'
@@ -110,4 +110,4 @@ finally {
 if ($failure) { throw $failure }
 if ($stopFailure) { throw $stopFailure }
 Assert-QaResult (Read-QaLog $log) $ready $stopped $exitCode
-Write-Output "PASS: $Platform 1.12.2, 133 native assertions, exact config restoration and graceful shutdown."
+Write-Output "PASS: $Platform 26.3, 140 native assertions, exact config restoration and graceful shutdown."
