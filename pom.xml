@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.stealingdapenta</groupId>
   <artifactId>enchantxp</artifactId>
-  <version>2.0.0-rc.1</version>
+  <version>2.0.0</version>
   <name>EnchantXP</name>
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

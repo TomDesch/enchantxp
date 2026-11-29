@@ -4,15 +4,16 @@ An XP-only enchanting menu for Spigot and Paper. No lapis, economy plugin or cli
 
 ## Compatibility and downloads
 
-| Track  | Minecraft on Spigot and Paper | Java runtime             | Download                                                     |
-|--------|-------------------------------|--------------------------|--------------------------------------------------------------|
-| Modern | Exactly 26.3                  | Java 25 baseline         | Initial port: `2.0.0-rc.1`; see [release history][releases]. |
-| Legacy | Exactly 1.12.2                | Server-compatible Java 8 | [1.0.0 JAR][legacy-jar]                                      |
+| Track  | Minecraft on Spigot and Paper | Java runtime             | Download                |
+|--------|-------------------------------|--------------------------|-------------------------|
+| Modern | Exactly 26.3                  | Java 25 baseline         | [2.0.0 JAR][modern-jar] |
+| Legacy | Exactly 1.12.2                | Server-compatible Java 8 | [1.0.0 JAR][legacy-jar] |
 
 [releases]: https://github.com/TomDesch/enchantxp/releases
+[modern-jar]: https://github.com/TomDesch/enchantxp/releases/download/v2.0.0/enchantxp-2.0.0.jar
 [legacy-jar]: https://github.com/TomDesch/enchantxp/releases/download/v1.0.0/enchantxp-1.0.0.jar
 
-The modern release candidate targets both platforms with the same JAR. Stable `2.0.0` is pending verification and owner approval. For legacy-specific instructions, see the [v1.0.0 documentation](https://github.com/TomDesch/enchantxp/tree/v1.0.0).
+The `2.0.0` JAR will be available when the release is published. See the [release history][releases]. For legacy-specific instructions, see the [v1.0.0 documentation](https://github.com/TomDesch/enchantxp/tree/v1.0.0).
 
 ## Features
 
