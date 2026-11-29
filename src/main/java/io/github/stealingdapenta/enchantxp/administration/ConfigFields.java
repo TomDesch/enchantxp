@@ -6,6 +6,7 @@ import io.github.stealingdapenta.enchantxp.enchanting.Enchantments;
 import io.github.stealingdapenta.enchantxp.enchanting.Prices;
 import io.github.stealingdapenta.enchantxp.presentation.LoreStyle;
 import io.github.stealingdapenta.enchantxp.presentation.MenuSounds;
+import io.github.stealingdapenta.enchantxp.presentation.MenuText;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -172,6 +173,14 @@ final class ConfigFields {
     }
 
     Object effective(YamlConfiguration document, String path) {
+        if (path.startsWith("ui.icons.") && (path.endsWith(".material") || path.endsWith(".data"))) {
+            try {
+                MenuText.Icon icon = MenuText.resolveIcon(document, defaults, path.substring(0, path.lastIndexOf('.')));
+                return path.endsWith(".material") ? icon.material().name() : icon.data();
+            } catch (IllegalArgumentException invalidDraftPair) {
+                // Show the raw fields so a temporarily invalid material/data pair can still be edited.
+            }
+        }
         if (document.contains(path, true)) {
             return document.get(path);
         }

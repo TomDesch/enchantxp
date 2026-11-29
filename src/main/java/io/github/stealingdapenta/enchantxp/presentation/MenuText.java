@@ -81,27 +81,40 @@ public final class MenuText {
     }
 
     private static void readTemplate(ConfigurationSection config, ConfigurationSection defaults, String path, Map<String, String> strings, Map<String, List<String>> lists, Map<String, Icon> icons) {
-        Object value = legacyTemplate(path, ConfigValues.value(config, defaults, path), defaults);
         if (path.endsWith(".material")) {
             String iconPath = path.substring(0, path.lastIndexOf('.'));
-            String dataPath = iconPath + ".data";
-            Object rawData = ConfigValues.value(config, defaults, dataPath);
-            Integer oldDefault = LEGACY_PANE_DATA.get(iconPath);
-            if (oldDefault != null) {
-                if (!config.contains(path, true) && config.contains(dataPath, true)) {
-                    value = "STAINED_GLASS_PANE";
-                } else if (!config.contains(dataPath, true) && ConfigValues.usesLegacyIconData(value)) {
-                    rawData = oldDefault;
-                }
-            }
-            int data = NumericRule.ITEM_DATA.readInteger(rawData, dataPath);
-            Material material = ConfigValues.iconMaterial(value, path, data, dataPath);
-            icons.put(iconPath, new Icon(material, data > 0 && material.getMaxDurability() > 0 ? data : 0));
-        } else if (defaults.get(path) instanceof List) {
+            icons.put(iconPath, resolveIcon(config, defaults, iconPath));
+            return;
+        }
+        Object value = legacyTemplate(path, ConfigValues.value(config, defaults, path), defaults);
+        if (defaults.get(path) instanceof List) {
             lists.put(path, readLore(config, path, value));
         } else {
             strings.put(path, template(value, path));
         }
+    }
+
+    /** Resolves the material and effective numeric data together, including sparse legacy defaults. */
+    public static Icon resolveIcon(ConfigurationSection config, ConfigurationSection defaults, String iconPath) {
+        String materialPath = iconPath + ".material";
+        String dataPath = iconPath + ".data";
+        Object value = ConfigValues.value(config, defaults, materialPath);
+        Object rawData = ConfigValues.value(config, defaults, dataPath);
+        Integer oldDefault = LEGACY_PANE_DATA.get(iconPath);
+        if (oldDefault != null) {
+            if (!config.contains(materialPath, true) && config.contains(dataPath, true)) {
+                value = "STAINED_GLASS_PANE";
+            } else if (!config.contains(dataPath, true) && ConfigValues.usesLegacyIconData(value)) {
+                rawData = oldDefault;
+            }
+        }
+        int data = NumericRule.ITEM_DATA.readInteger(rawData, dataPath);
+        return new Icon(ConfigValues.iconMaterial(value, materialPath, data, dataPath), data);
+    }
+
+    /** Whether omitting material while supplying only data selects the legacy stained-glass pane. */
+    public static boolean allowsLegacyPaneData(String iconPath) {
+        return LEGACY_PANE_DATA.containsKey(iconPath);
     }
 
     private static Object legacyTemplate(String path, Object value, ConfigurationSection defaults) {
@@ -316,7 +329,10 @@ public final class MenuText {
         return item;
     }
 
-    private record Icon(Material material, int damage) {
+    public record Icon(Material material, int data) {
+        private int damage() {
+            return material.getMaxDurability() > 0 ? data : 0;
+        }
     }
 
     /**

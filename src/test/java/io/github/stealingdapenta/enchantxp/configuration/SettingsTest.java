@@ -495,6 +495,55 @@ class SettingsTest {
     }
 
     @Test
+    void sameNameBowRequiresExplicitDamageToRecoverLegacyFillDamage() throws Exception {
+        YamlConfiguration document = new YamlConfiguration();
+        document.loadFromString("""
+                config-version: 1
+                base-xp: 25
+                max-cost: 500000
+                ui:
+                  icons:
+                    fill:
+                      material: BOW
+                """);
+        assertEquals(0, ((Damageable) Settings.read(document).text().icon("fill", Map.of()).getItemMeta()).getDamage());
+        document.set("ui.icons.fill.data", 0);
+        assertEquals(0, ((Damageable) Settings.read(document).text().icon("fill", Map.of()).getItemMeta()).getDamage());
+        document.set("ui.icons.fill.data", 15);
+        assertEquals(15, ((Damageable) Settings.read(document).text().icon("fill", Map.of()).getItemMeta()).getDamage());
+    }
+
+    @Test
+    void carvedPumpkinInheritsEachLegacyPumpkinCapWithoutRewritingTheDocument() throws Exception {
+        YamlConfiguration document = new YamlConfiguration();
+        document.loadFromString("""
+                config-version: 1
+                base-xp: 25
+                max-cost: 500000
+                items:
+                  PUMPKIN:
+                    max-levels:
+                      BINDING_CURSE: 0
+                      VANISHING_CURSE: 2
+                  CARVED_PUMPKIN:
+                    max-levels:
+                      VANISHING_CURSE: 0
+                """);
+        String original = document.saveToString();
+        Enchantment binding = Enchantments.byName("BINDING_CURSE");
+        Enchantment vanishing = Enchantments.byName("VANISHING_CURSE");
+        Settings settings = Settings.read(document);
+        assertEquals(0, settings.policy().maximum(Material.CARVED_PUMPKIN, binding));
+        assertEquals(0, settings.policy().maximum(Material.CARVED_PUMPKIN, vanishing));
+        assertEquals(2, settings.policy().maximum(Material.PUMPKIN, vanishing));
+        assertEquals(original, document.saveToString());
+
+        document.set("items.CARVED_PUMPKIN.max-levels.BINDING_CURSE", 3);
+        assertEquals(3, Settings.read(document).policy().maximum(Material.CARVED_PUMPKIN, binding));
+        assertEquals(0, Settings.read(document).policy().maximum(Material.PUMPKIN, binding));
+    }
+
+    @Test
     void itemCapOverridesEnchantCapButCannotReenableGloballyDisabledPurchases() throws Exception {
         Settings settings = settings("enchantments:\n  DAMAGE_ALL:\n    max-level: 7\n" +
                 "  DURABILITY:\n    enabled: false\n" +

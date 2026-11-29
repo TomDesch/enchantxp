@@ -360,6 +360,7 @@ public final class ServerFixture {
                     case "getMaxDurability" -> switch (material) {
                         case DIAMOND_SWORD -> (short) 1561;
                         case WOODEN_SWORD -> (short) 59;
+                        case BOW -> (short) 384;
                         default -> (short) 0;
                     };
                     default -> RETURNS_DEFAULTS.answer(call);

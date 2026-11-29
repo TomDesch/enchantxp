@@ -25,6 +25,8 @@ final class EditorPages {
 
     private static final String ENCHANTMENT_PATH = "enchantments.";
     private static final String ITEM_PATH = "items.";
+    private static final String ITEM_CAP_RESET = "Reset inherits the applicable item fallback, then the enchantment or vanilla cap.";
+    private static final String ITEM_CAP_FALLBACKS = "ENCHANTED_BOOK falls back to BOOK. CARVED_PUMPKIN falls back to PUMPKIN.";
     private static final int MAX_LORE_LINES = 256;
     private static final int MAX_PREVIEW_LENGTH = 72;
     private static final String ELLIPSIS = "...";
@@ -71,7 +73,8 @@ final class EditorPages {
             category(result, draft, "Sounds", Material.NOTE_BLOCK, "Choose click, success and error sounds.", EditorRoutes.SOUNDS);
             category(result, draft, "Enchantments", Material.ENCHANTED_BOOK, "Names, prices, caps and level overrides.", EditorRoutes.ENCHANTS);
             category(result, draft, "Item limits", Material.DIAMOND_SWORD,
-                     "Set the maximum enchantment level per item type, not its XP price. Example: Diamond Sword, then Sharpness, then 10. 0 disables that option. Reset inherits the enchantment cap.", EditorRoutes.ITEMS);
+                     "Set the maximum enchantment level per item type, not its XP price. Example: Diamond Sword, then Sharpness, then 10. 0 disables that option. "
+                             + ITEM_CAP_RESET + " " + ITEM_CAP_FALLBACKS, EditorRoutes.ITEMS);
             category(result, draft, "Menu appearance", Material.PAINTING, "Headings, button items and lore.", EditorRoutes.UI);
             category(result, draft, "Chat messages", Material.PAPER, "Change all player and operator feedback.", EditorRoutes.MESSAGES);
         } else if (route.equals(EditorRoutes.GENERAL)) {
@@ -182,10 +185,11 @@ final class EditorPages {
                 }
             }
             result.add(new Entry(Material.SLIME_BALL, "Add item type",
-                                 Arrays.asList("Set a maximum enchantment level, not an XP price.", LoreStyle.info("Example", "Diamond Sword -> Sharpness -> 10."), "0 disables; reset inherits the enchantment cap.",
-                                               "BOOK covers plain and enchanted books; an ENCHANTED_BOOK cap takes priority.", LoreStyle.action("Left-click to enter an item type.")),
+                                 Arrays.asList("Set a maximum enchantment level, not an XP price.", LoreStyle.info("Example", "Diamond Sword -> Sharpness -> 10."), "0 disables that option.",
+                                               ITEM_CAP_RESET, ITEM_CAP_FALLBACKS, LoreStyle.action("Left-click to enter an item type.")),
                                  () -> editor.prompt(draft,
-                                                     "Maximum enchantment level per item, not XP price: enter an item type such as DIAMOND_SWORD, then choose Sharpness and enter 10. 0 disables; reset inherits the enchantment cap. Blank is not allowed.",
+                                                     "Maximum enchantment level per item, not XP price: enter an item type such as DIAMOND_SWORD, then choose Sharpness and enter 10. 0 disables that option. "
+                                                             + ITEM_CAP_RESET + " " + ITEM_CAP_FALLBACKS + " Blank is not allowed.",
                                                      input -> draft.route = EditorRoutes.PICK + itemKey(draft, input)), null));
         } else if (route.startsWith(EditorRoutes.ITEM)) {
             String material = route.substring(EditorRoutes.ITEM.length());
@@ -197,7 +201,8 @@ final class EditorPages {
                 }
             }
             category(result, draft, "Add enchantment cap", Material.SLIME_BALL,
-                     "Set the maximum enchantment level for " + ConfigFields.label(material) + ". This replaces the enchantment cap, not its XP price. For example, Sharpness -> 10. 0 disables; reset inherits the enchantment cap.",
+                     "Set the maximum enchantment level for " + ConfigFields.label(material) + ". This replaces the enchantment cap, not its XP price. For example, Sharpness -> 10. 0 disables that option. "
+                             + ITEM_CAP_RESET + " " + ITEM_CAP_FALLBACKS,
                      EditorRoutes.PICK + material);
         }
     }
@@ -285,7 +290,8 @@ final class EditorPages {
 
     private ConfigFields.Field capField(String path, String name) {
         return ConfigFields.integer(path, name,
-                                    "Maximum enchantment level for this item, not XP price. For example, Diamond Sword -> Sharpness -> 10. 0 disables this option. This replaces the enchantment cap. Reset inherits the applicable fallback cap. BOOK covers both book types unless ENCHANTED_BOOK has its own cap. Global disabled status, legality, price and permissions still apply.",
+                                    "Maximum enchantment level for this item, not XP price. For example, Diamond Sword -> Sharpness -> 10. 0 disables this option. This replaces the enchantment cap. "
+                                            + ITEM_CAP_RESET + " " + ITEM_CAP_FALLBACKS + " Global disabled status, legality, price and permissions still apply.",
                                     NumericRule.LEVEL_CAP);
     }
 
@@ -297,14 +303,18 @@ final class EditorPages {
         if (Boolean.FALSE.equals(fields.effective(draft.document, ENCHANTMENT_PATH + name + ".enabled"))) {
             return 0;
         }
-        boolean book = material.equals("BOOK") || material.equals("ENCHANTED_BOOK");
-        String path = ITEM_PATH + (book ? "ENCHANTED_BOOK" : material) + ".max-levels." + name;
+        Material selected = ConfigValues.material(material, ITEM_PATH + material);
+        Material exact = EnchantPolicy.capMaterial(selected);
+        String path = ITEM_PATH + (exact == selected ? material : exact.name()) + ".max-levels." + name;
         if (draft.document.contains(path, true)) {
             return draft.document.get(path);
         }
-        path = "items.BOOK.max-levels." + name;
-        if (book && draft.document.contains(path, true)) {
-            return draft.document.get(path);
+        Material fallback = EnchantPolicy.fallbackCapMaterial(exact);
+        if (fallback != null) {
+            path = ITEM_PATH + fallback.name() + ".max-levels." + name;
+            if (draft.document.contains(path, true)) {
+                return draft.document.get(path);
+            }
         }
         return fields.effective(draft.document, ENCHANTMENT_PATH + name + ".max-level");
     }
@@ -348,6 +358,9 @@ final class EditorPages {
         }
         if (field.path.startsWith(ITEM_PATH)) {
             lore.add("ENCHANTED_BOOK caps win over BOOK caps.");
+            if (field.path.startsWith("items.CARVED_PUMPKIN.")) {
+                lore.add("An exact carved pumpkin cap wins over an inherited PUMPKIN cap.");
+            }
         }
         lore.add(resetHelp(field));
         lore.add(LoreStyle.action(field.kind == ConfigFields.Kind.BOOLEAN ? "Left-click to toggle." : "Left-click to edit."));
@@ -398,10 +411,30 @@ final class EditorPages {
                                                        .get(field.path));
         } else if (isUiLore(field)) {
             draft.document.set(field.path, new ArrayList<>(ConfigValues.defaults().getStringList(field.path)));
+        } else if (field.kind == ConfigFields.Kind.MATERIAL) {
+            resetIconMaterial(draft, field.path);
         } else {
             draft.document.set(field.path, null);
         }
         editor.show(draft);
+    }
+
+    private static void resetIconMaterial(Draft draft, String materialPath) {
+        String iconPath = materialPath.substring(0, materialPath.lastIndexOf('.'));
+        String dataPath = iconPath + ".data";
+        draft.document.set(materialPath, null);
+        if (MenuText.allowsLegacyPaneData(iconPath)) {
+            // A bare data override would be treated as a legacy pane color.
+            draft.document.set(dataPath, null);
+            return;
+        }
+        if (draft.document.contains(dataPath, true)) {
+            try {
+                MenuText.resolveIcon(draft.document, ConfigValues.defaults(), iconPath);
+            } catch (IllegalArgumentException incompatibleData) {
+                draft.document.set(dataPath, null);
+            }
+        }
     }
 
     private static boolean isUiLore(ConfigFields.Field field) {
@@ -412,8 +445,18 @@ final class EditorPages {
         if (isUiLore(field)) {
             return "Reset restores a copy of the shipped lore.";
         }
+        if (field.kind == ConfigFields.Kind.MATERIAL) {
+            String iconPath = field.path.substring(0, field.path.lastIndexOf('.'));
+            if (MenuText.allowsLegacyPaneData(iconPath)) {
+                return "Reset removes both item and item data overrides to restore the shipped pane.";
+            }
+            return "Reset restores the shipped item and removes any item data it does not support.";
+        }
         if (field.path.startsWith("items.ENCHANTED_BOOK.")) {
             return "Reset removes this item override; BOOK then the enchantment or vanilla cap applies.";
+        }
+        if (field.path.startsWith("items.CARVED_PUMPKIN.")) {
+            return "Reset removes this item override; PUMPKIN then the enchantment or vanilla cap applies.";
         }
         if (field.path.startsWith(ITEM_PATH)) {
             return "Reset removes this item override and inherits the enchantment or vanilla cap.";

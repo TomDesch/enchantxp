@@ -151,6 +151,7 @@ enchantments:
 # Use modern item names and the enchantment identifiers above. A cap of 0 blocks purchases.
 # Existing enchantments are left alone.
 # BOOK caps also cover ENCHANTED_BOOK, unless it has its own cap for that enchantment.
+# PUMPKIN caps also cover CARVED_PUMPKIN, unless it has its own cap for that enchantment.
 items: {}
 # Example (replace items: {} above, do not duplicate the key):
 # items:

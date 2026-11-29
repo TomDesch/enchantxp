@@ -95,7 +95,7 @@ public final class EnchantPolicy {
     }
 
     /**
-     * Resolves the effective purchase cap: disabled, exact item, BOOK fallback, enchantment override, then vanilla.
+     * Resolves the effective purchase cap: disabled, exact item, compatibility fallback, enchantment override, then vanilla.
      * Both book types use ENCHANTED_BOOK caps first because plain-book purchases publish an enchanted book.
      *
      * @return a cap in `0..255`; zero disallows purchasing, not possession
@@ -106,21 +106,32 @@ public final class EnchantPolicy {
             return 0;
         }
 
-        // A plain-book purchase always publishes an enchanted book, so use its effective limits.
-        if (material == Material.BOOK) {
-            material = Material.ENCHANTED_BOOK;
-        }
+        material = capMaterial(material);
         Map<String, Integer> overrides = items.get(material);
         if (overrides != null && overrides.containsKey(name)) {
             return overrides.get(name);
         }
-        if (material == Material.ENCHANTED_BOOK) {
-            Map<String, Integer> books = items.get(Material.BOOK);
-            if (books != null && books.containsKey(name)) {
-                return books.get(name);
+        Material fallback = fallbackCapMaterial(material);
+        if (fallback != null) {
+            Map<String, Integer> inherited = items.get(fallback);
+            if (inherited != null && inherited.containsKey(name)) {
+                return inherited.get(name);
             }
         }
         return limits.getOrDefault(name, enchantment.getMaxLevel());
+    }
+
+    /** A plain-book purchase publishes an enchanted book, so both use its exact caps first. */
+    public static Material capMaterial(Material material) {
+        return material == Material.BOOK ? Material.ENCHANTED_BOOK : material;
+    }
+
+    /** Returns the secondary item-cap key for a normalized material, or null if none applies. */
+    public static Material fallbackCapMaterial(Material material) {
+        if (material == Material.ENCHANTED_BOOK) {
+            return Material.BOOK;
+        }
+        return material == Material.CARVED_PUMPKIN ? Material.PUMPKIN : null;
     }
 
     int registryMaximum(Enchantment enchantment) {
