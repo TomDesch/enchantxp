@@ -106,7 +106,7 @@ public final class TableMenus implements Listener {
     public void interact(PlayerInteractEvent event) {
         requireMainThread();
         Block block = event.getClickedBlock();
-        if (!running || replacing || event.getAction() != Action.RIGHT_CLICK_BLOCK || block == null || block.getType() != Material.ENCHANTMENT_TABLE) {
+        if (!running || replacing || event.getAction() != Action.RIGHT_CLICK_BLOCK || block == null || block.getType() != Material.ENCHANTING_TABLE) {
             return;
         }
         event.setCancelled(true);
@@ -216,7 +216,7 @@ public final class TableMenus implements Listener {
 
     private void cancel(Player player) {
         clickSound(player);
-        // Fence queued work now; the 1.12.2 click contract requires deferring only the inventory close.
+        // Fence queued work now; closing an inventory during its click event is unsafe.
         forget(player.getUniqueId());
         plugin.getServer()
               .getScheduler()
@@ -371,7 +371,7 @@ public final class TableMenus implements Listener {
         String materialName = "unknown";
         try {
             // Capture only catalogue identifiers before any reentrant transaction or feedback mutation.
-            enchantmentName = holder.enchantment.getName();
+            enchantmentName = Enchantments.configName(holder.enchantment);
             materialName = session.snapshot().getType().name();
             int balance = fresh.mode == GameMode.CREATIVE ? 0 : balance(player);
             Map<String, String> values = renderer.values(player, session, holder);
@@ -520,7 +520,7 @@ public final class TableMenus implements Listener {
                        .equals(table.getWorld()) && table.getWorld()
                                                          .isChunkLoaded(table.getBlockX() >> 4, table.getBlockZ() >> 4) && position.distanceSquared(table.clone()
                                                                                                                                                          .add(0.5, 0.5, 0.5)) <= MAX_REACH_SQUARED && table.getBlock()
-                                                                                                                                                                                                           .getType() == Material.ENCHANTMENT_TABLE;
+                                                                                                                                                                                                           .getType() == Material.ENCHANTING_TABLE;
     }
 
     private boolean active(Player player, EnchantSession session) {
@@ -528,7 +528,7 @@ public final class TableMenus implements Listener {
     }
 
     private boolean ownershipLost(Player player, EnchantSession session, MenuHolder holder) {
-        // 1.12.2 wraps the inventory again for its open view, but retains the original holder.
+        // A server can wrap the inventory again for its open view while retaining the original holder.
         return !active(player, session) || session.menu != holder || !holder.owner.equals(player.getUniqueId()) || !holder.sessionId.equals(session.id) || holder(player.getOpenInventory()) != holder || !player.getOpenInventory()
                                                                                                                                                                                                              .getPlayer()
                                                                                                                                                                                                              .getUniqueId()
@@ -536,7 +536,7 @@ public final class TableMenus implements Listener {
     }
 
     private static boolean hasContents(ItemStack item) {
-        return item != null && item.getType() != Material.AIR && item.getAmount() != 0;
+        return item != null && !item.getType().isAir() && item.getAmount() != 0;
     }
 
     private MenuHolder holder(InventoryView view) {

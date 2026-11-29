@@ -4,6 +4,8 @@ version: ${project.version}
 
 main: io.github.stealingdapenta.enchantxp.EnchantXpPlugin
 
+api-version: '26.3'
+
 description: Choose vanilla enchantments at a table for raw experience points.
 
 commands:

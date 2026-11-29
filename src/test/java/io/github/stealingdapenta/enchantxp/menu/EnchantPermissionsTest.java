@@ -37,7 +37,7 @@ class EnchantPermissionsTest {
     void catalogueRegistersEveryVanillaParentOnceWithStableNontrivialSlugs() throws Exception {
         ServerFixture fixture = new ServerFixture(ENABLED);
         Set<String> registered = fixture.manager.getPermission("enchantxp.enchant.*").getChildren().keySet();
-        assertEquals(30, Enchantments.names().size());
+        assertEquals(43, Enchantments.names().size());
         assertEquals(Enchantments.names().size(), registered.size());
         assertEquals(Enchantments.names(), ConfigValues.defaults().getConfigurationSection("enchantments").getKeys(false));
         Set<String> queried = new HashSet<>();
@@ -47,9 +47,9 @@ class EnchantPermissionsTest {
         });
         EnchantPermissions permissions = EnchantPermissions.read(yaml(ENABLED));
         for (String name : Enchantments.names()) {
-            assertFalse(permissions.allows(fixture.player, Enchantment.getByName(name), 1));
+            assertFalse(permissions.allows(fixture.player, Enchantments.byName(name), 1));
         }
-        assertEquals(30, queried.size());
+        assertEquals(43, queried.size());
         for (String leaf : queried) {
             assertTrue(registered.contains(leaf.substring(0, leaf.lastIndexOf('.') + 1) + "*"));
         }
@@ -58,6 +58,9 @@ class EnchantPermissionsTest {
         assertTrue(registered.contains("enchantxp.enchant.aqua_affinity.*"));
         assertTrue(registered.contains("enchantxp.enchant.luck_of_the_sea.*"));
         assertTrue(registered.contains("enchantxp.enchant.vanishing_curse.*"));
+        assertTrue(registered.contains("enchantxp.enchant.lunge.*"));
+        assertTrue(queried.contains("enchantxp.enchant.riptide.1"));
+        assertFalse(permissions.allows(fixture.player, ServerFixture.CUSTOM, 1));
     }
 
     @Test

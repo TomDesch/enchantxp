@@ -67,6 +67,8 @@ class BookshelfPricingTest {
     void setUp() throws Exception {
         new ServerFixture();
         world = mock(World.class);
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
         pricing = BookshelfPricing.read(ConfigValues.defaults());
         when(world.isChunkLoaded(anyInt(), anyInt())).thenAnswer(call ->
                 loaded.contains(call.getArgument(0) + "," + call.getArgument(1)));
@@ -74,7 +76,7 @@ class BookshelfPricingTest {
             int x = call.getArgument(0);
             int y = call.getArgument(1);
             int z = call.getArgument(2);
-            assertTrue(y >= 0 && y <= 255, "Never read outside legacy world height");
+            assertTrue(y >= -64 && y < 320, "Never read outside modern world height");
             assertTrue(loaded.contains((x >> 4) + "," + (z >> 4)), "Never read an unloaded chunk");
             String key = key(x, y, z);
             queried.add(key);
@@ -144,10 +146,22 @@ class BookshelfPricingTest {
         verify(world, atLeastOnce()).isChunkLoaded(0, -1);
         queried.clear();
         blocks.clear();
-        blocks.put(key(-3, 255, -1), Material.BOOKSHELF);
-        assertEquals(0, pricing.count(new Location(world, -1, 255, -1)));
-        assertEquals(0, pricing.count(new Location(world, -1, -1, -1)));
-        assertEquals(0, pricing.count(new Location(world, -1, 256, -1)));
+        blocks.put(key(-3, 319, -1), Material.BOOKSHELF);
+        assertEquals(0, pricing.count(new Location(world, -1, 319, -1)));
+        assertEquals(0, pricing.count(new Location(world, -1, -65, -1)));
+        assertEquals(0, pricing.count(new Location(world, -1, 320, -1)));
+    }
+
+    @Test
+    void modernAirAndHeightBoundsPreserveLegacyShelfGeometry() {
+        for (int y : new int[]{-64, 300}) {
+            blocks.clear();
+            blocks.put(key(1, y, 0), Material.CAVE_AIR);
+            blocks.put(key(1, y + 1, 0), Material.VOID_AIR);
+            blocks.put(key(2, y + 1, 0), Material.BOOKSHELF);
+            blocks.put(key(2, y, 0), Material.CHISELED_BOOKSHELF);
+            assertEquals(1, pricing.count(new Location(world, 0, y, 0)));
+        }
     }
 
     @Test

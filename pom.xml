@@ -2,14 +2,14 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.stealingdapenta</groupId>
   <artifactId>enchantxp</artifactId>
-  <version>1.0.0</version>
+  <version>2.0.0-rc.1</version>
   <name>EnchantXP</name>
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>8</maven.compiler.release>
-    <spigot.version>1.12.2-R0.1-20180712.012057-156</spigot.version>
+    <maven.compiler.release>25</maven.compiler.release>
+    <spigot.version>26.3-R0.1-20261123.204233-11</spigot.version>
     <junit.version>5.11.4</junit.version>
-    <mockito.version>5.14.2</mockito.version>
+    <mockito.version>5.20.0</mockito.version>
     <compiler.version>3.14.1</compiler.version>
     <surefire.version>3.5.4</surefire.version>
     <resources.version>3.3.1</resources.version>

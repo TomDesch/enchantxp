@@ -56,6 +56,9 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -798,7 +801,7 @@ class ConfigEditorTest {
         editor.resume(fixture.player);
         clickNamed("Add item type");
         input("not-a-material");
-        verify(fixture.player, atLeastOnce()).sendMessage(contains("legacy item"));
+        verify(fixture.player, atLeastOnce()).sendMessage(contains("modern item material"));
         input("diamond_sword");
         clickNamed("Sharpness");
         input("3");
@@ -806,6 +809,21 @@ class ConfigEditorTest {
         click(findSlot("Sharpness"), ClickType.RIGHT);
         assertFalse(draft().document.contains("items.DIAMOND_SWORD.max-levels.DAMAGE_ALL", true));
         assertFalse(draft().document.contains("items.BOOK", true));
+    }
+
+    @Test
+    void addingModernItemNameUpdatesAnExistingLegacyAliasSection() throws Exception {
+        open();
+        draft().document.set("items.WOOD_SWORD.max-levels.DAMAGE_ALL", 2);
+        clickNamed("Item limits");
+        clickNamed("Add item type");
+        input("wooden_sword");
+        clickNamed("Sharpness");
+        input("4");
+
+        assertEquals(4, draft().document.getInt("items.WOOD_SWORD.max-levels.DAMAGE_ALL"));
+        assertFalse(draft().document.contains("items.WOODEN_SWORD", true));
+        assertEquals(4, Settings.read(draft().document).policy().maximum(Material.WOODEN_SWORD, ServerFixture.SHARPNESS));
     }
 
     @Test
@@ -881,9 +899,98 @@ class ConfigEditorTest {
         finishSave();
         Settings applied = Settings.read(yaml(contents()));
         ItemStack back = applied.text().icon("back", Collections.emptyMap());
-        assertEquals(Material.STONE, back.getType());
-        assertEquals(5, back.getDurability());
+        assertEquals(Material.ANDESITE, back.getType());
         assertEquals(ChatColor.AQUA + "Go back", back.getItemMeta().getDisplayName());
+    }
+
+    @Test
+    void stockFillItemResetKeepsBlackInEditorAndAfterSaving() throws Exception {
+        open();
+        draft().document.set("ui.icons.fill.material", "BLACK_STAINED_GLASS_PANE");
+        draft().document.set("ui.icons.fill.data", 0);
+        draft().route = "icon:fill";
+        editor.resume(fixture.player);
+        click(findSlot("Item"), ClickType.RIGHT);
+        assertTrue(editorValue("Item").contains("BLACK_STAINED_GLASS_PANE"));
+        click(ConfigEditor.APPLY, ClickType.LEFT);
+        finishSave();
+        YamlConfiguration saved = yaml(contents());
+        assertFalse(saved.contains("ui.icons.fill.material", true));
+        assertFalse(saved.contains("ui.icons.fill.data", true));
+        assertEquals(Material.BLACK_STAINED_GLASS_PANE, Settings.read(saved).text().icon("fill", Collections.emptyMap()).getType());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "STAINED_GLASS_PANE")
+    void resettingLegacyFillItemDiscardsIncompatibleColorAndSavesBlack(String material) throws Exception {
+        open();
+        draft().document.set("ui.icons.fill.material", material);
+        draft().document.set("ui.icons.fill.data", 14);
+        draft().route = "icon:fill";
+        editor.resume(fixture.player);
+        assertTrue(editorValue("Item").contains("RED_STAINED_GLASS_PANE"));
+
+        click(findSlot("Item"), ClickType.RIGHT);
+        assertTrue(editorValue("Item").contains("BLACK_STAINED_GLASS_PANE"));
+        click(ConfigEditor.APPLY, ClickType.LEFT);
+        finishSave();
+        YamlConfiguration saved = yaml(contents());
+        assertFalse(saved.contains("ui.icons.fill.material", true));
+        assertFalse(saved.contains("ui.icons.fill.data", true));
+        assertEquals(Material.BLACK_STAINED_GLASS_PANE, Settings.read(saved).text().icon("fill", Collections.emptyMap()).getType());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 15})
+    void resettingNonPaneIconPreservesOnlyCompatibleData(int data) throws Exception {
+        open();
+        draft().document.set("ui.icons.back.material", "BOW");
+        draft().document.set("ui.icons.back.data", data);
+        draft().route = "icon:back";
+        editor.resume(fixture.player);
+
+        click(findSlot("Item"), ClickType.RIGHT);
+        assertEquals(data == 0 ? Integer.valueOf(0) : null, draft().document.get("ui.icons.back.data"));
+        assertEquals(Material.ARROW, Settings.read(draft().document).text().icon("back", Collections.emptyMap()).getType());
+    }
+
+    @Test
+    void legacyDataOnlyIconDisplaysItsEffectiveColorAndInvalidPairCanBeRepaired() throws Exception {
+        open();
+        draft().document.set("ui.icons.fill.data", 14);
+        draft().route = "icon:fill";
+        editor.resume(fixture.player);
+        assertTrue(editorValue("Item").contains("RED_STAINED_GLASS_PANE"));
+        assertTrue(editorValue("Item data").contains("14"));
+        assertEquals(Material.RED_STAINED_GLASS_PANE, Settings.read(draft().document).text().icon("fill", Collections.emptyMap()).getType());
+        assertFalse(draft().document.contains("ui.icons.fill.material", true));
+
+        clickNamed("Item");
+        input("BLACK_STAINED_GLASS_PANE");
+        assertTrue(editorValue("Item data").contains("14"));
+        clickNamed("Item data");
+        input("0");
+        assertEquals(Material.BLACK_STAINED_GLASS_PANE, Settings.read(draft().document).text().icon("fill", Collections.emptyMap()).getType());
+    }
+
+    @Test
+    void carvedPumpkinCapResetDisplaysLegacyPumpkinFallback() throws Exception {
+        open();
+        draft().document.set("items.PUMPKIN.max-levels.DAMAGE_ALL", 0);
+        draft().document.set("items.CARVED_PUMPKIN.max-levels.DAMAGE_ALL", 3);
+        clickNamed("Item limits");
+        clickNamed("Carved pumpkin");
+        assertTrue(editorValue("Sharpness").contains("3"));
+        click(findSlot("Sharpness"), ClickType.RIGHT);
+        assertFalse(draft().document.contains("items.CARVED_PUMPKIN.max-levels.DAMAGE_ALL", true));
+        clickNamed("Add enchantment cap");
+        String lore = ChatColor.stripColor(String.join(" ", fixture.view.getTopInventory().getItem(findSlot("Sharpness")).getItemMeta().getLore()));
+        assertTrue(lore.contains("Current maximum level: 0"));
+    }
+
+    private String editorValue(String title) {
+        return ChatColor.stripColor(fixture.view.getTopInventory().getItem(findSlot(title)).getItemMeta().getLore().get(0));
     }
 
     @Test
@@ -1132,14 +1239,19 @@ class ConfigEditorTest {
         String copy = ChatColor.stripColor(String.join(" ", home));
         assertTrue(copy.contains("maximum enchantment level"));
         assertTrue(copy.contains("not its XP price"));
+        assertTrue(copy.contains("ENCHANTED_BOOK falls back to BOOK"));
+        assertTrue(copy.contains("CARVED_PUMPKIN falls back to PUMPKIN"));
         clickNamed("Item limits");
         List<String> add = fixture.view.getTopInventory().getItem(findSlot("Add item type")).getItemMeta().getLore();
         assertTrue(ChatColor.stripColor(String.join(" ", add)).contains("Sharpness -> 10"));
         clickNamed("Add item type");
         verify(fixture.player).sendMessage(contains("not XP price"));
+        verify(fixture.player).sendMessage(contains("CARVED_PUMPKIN falls back to PUMPKIN"));
         input("DIAMOND_SWORD");
         clickNamed("Sharpness");
-        verify(fixture.player).sendMessage(contains("Diamond sword - Sharpness maximum level"));
+        verify(fixture.player).sendMessage(argThat((String message) -> message != null
+                && message.contains("Diamond sword - Sharpness maximum level")
+                && message.contains("enchantment or vanilla cap")));
         input("10");
         assertEquals(10, Settings.read(draft().document).policy().maximum(Material.DIAMOND_SWORD, ServerFixture.SHARPNESS));
         assertEquals(25, Settings.read(draft().document).prices().cost(ServerFixture.SHARPNESS, 1));
@@ -1166,7 +1278,11 @@ class ConfigEditorTest {
             }
         }
         ConfigFields.Field data = fields.leaves("ui.icons.confirm").stream().filter(field -> field.path.endsWith(".data")).findFirst().get();
-        assertNumericAgreement(data, new String[]{"0", "32767"}, new String[]{"-1", "32768"});
+        assertNumericAgreement(data, new String[]{"0"}, new String[]{"-1", "32768"});
+        YamlConfiguration decoration = yaml("base-xp: 1\nmax-cost: -1\nui:\n  icons:\n    confirm:\n      material: DIAMOND_SWORD\n      data: 1561\n");
+        assertDoesNotThrow(() -> Settings.read(decoration));
+        decoration.set(data.path, 1562);
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> Settings.read(decoration)).getMessage().contains(data.path));
     }
 
     @Test
@@ -1386,15 +1502,15 @@ class ConfigEditorTest {
             when(Bukkit.getItemFactory().isApplicable(any(ItemMeta.class), any(Material.class)))
                     .thenAnswer(call -> {
                         ItemMeta meta = call.getArgument(0);
-                        return rejectGlow || !meta.hasEnchant(Enchantment.DURABILITY);
+                        return rejectGlow || !Boolean.TRUE.equals(meta.getEnchantmentGlintOverride());
                     });
             if (rejectGlow) {
                 when(Bukkit.getItemFactory().getItemMeta(any(Material.class))).thenAnswer(call -> new MemoryItemMeta() {
                     @Override
-                    public boolean addEnchant(Enchantment enchantment, int level, boolean ignore) {
-                        return false;
+                    public void setEnchantmentGlintOverride(Boolean value) {
+                        throw new IllegalStateException("Server rejected editor glow");
                     }
-                });
+                }.meta());
             }
             IllegalStateException failure = assertThrows(IllegalStateException.class, () -> editor.show(owner));
             assertTrue(failure.getMessage().contains(rejectGlow ? "glow" : "metadata"));
@@ -1416,8 +1532,8 @@ class ConfigEditorTest {
         assertFalse(disabled.getItemMeta().hasEnchants());
         clickNamed("Check level permissions");
         ItemStack enabled = fixture.view.getTopInventory().getItem(findSlot("Check level permissions"));
-        assertTrue(enabled.getItemMeta().hasEnchant(Enchantment.DURABILITY));
-        assertTrue(enabled.getItemMeta().hasItemFlag(ItemFlag.HIDE_ENCHANTS));
+        assertEquals(Boolean.TRUE, enabled.getItemMeta().getEnchantmentGlintOverride());
+        assertFalse(enabled.getItemMeta().hasEnchants());
         assertTrue(enabled.getItemMeta().hasItemFlag(ItemFlag.HIDE_ATTRIBUTES));
         String lore = String.join("\n", enabled.getItemMeta().getLore());
         assertTrue(lore.contains(ChatColor.GREEN + "Enabled"));
@@ -1456,7 +1572,7 @@ class ConfigEditorTest {
         } while (true);
         List<String> expected = new ArrayList<>(names);
         expected.sort(String.CASE_INSENSITIVE_ORDER);
-        assertEquals(30, names.size());
+        assertEquals(43, names.size());
         assertEquals(expected, names);
         editor.navigate(owner, "messages");
         assertFalse(owner.alphabetical.contains("messages"));

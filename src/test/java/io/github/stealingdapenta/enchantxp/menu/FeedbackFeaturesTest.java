@@ -44,10 +44,10 @@ class FeedbackFeaturesTest {
         ServerFixture fixture = new ServerFixture(ServerFixture.LEGACY_PRICING +
                 "base-xp: 25\nmax-cost: 1000000\nui:\n  selection-name: 'Preview {item}'\n  selection-lore: ['Menu lore']\n");
         AtomicReference<ItemMeta> loreOwner = new AtomicReference<>();
-        ItemMeta sourceMeta = new LoreReadMeta(loreOwner);
+        ItemMeta sourceMeta = new LoreReadMeta(loreOwner).meta();
         sourceMeta.setDisplayName("Named sword");
         sourceMeta.setLore(Arrays.asList("First original line", "Second original line"));
-        sourceMeta.setLocalizedName("localized");
+        sourceMeta.setItemName("localized");
         sourceMeta.setUnbreakable(true);
         sourceMeta.addEnchant(ServerFixture.SHARPNESS, 2, true);
         sourceMeta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -69,7 +69,7 @@ class FeedbackFeaturesTest {
         assertEquals(MenuStage.ENCHANTMENT, fixture.menu().page);
         ItemMeta preview = fixture.menu().getInventory().getItem(TableMenus.PREVIEW_SLOT).getItemMeta();
         assertEquals(Arrays.asList("First original line", "Second original line", "Menu lore"), preview.getLore());
-        assertEquals("localized", preview.getLocalizedName());
+        assertEquals("localized", preview.getItemName());
         assertTrue(preview.isUnbreakable());
         assertEquals(2, preview.getEnchantLevel(ServerFixture.SHARPNESS));
         assertTrue(preview.hasItemFlag(ItemFlag.HIDE_ENCHANTS));
@@ -87,7 +87,7 @@ class FeedbackFeaturesTest {
         EnchantmentStorageMeta meta = (EnchantmentStorageMeta) source.getItemMeta();
         meta.setDisplayName("Named book");
         meta.setLore(Arrays.asList("Original first", "Original second"));
-        meta.setLocalizedName("localized book");
+        meta.setItemName("localized book");
         meta.setUnbreakable(true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         assertTrue(meta.addStoredEnchant(ServerFixture.SHARPNESS, 2, true));
@@ -100,7 +100,7 @@ class FeedbackFeaturesTest {
         assertEquals("Preview Named book", preview.getDisplayName());
         assertEquals(Arrays.asList("Original first", "Original second", "Menu lore"), preview.getLore());
         assertEquals(meta.getStoredEnchants(), preview.getStoredEnchants());
-        assertEquals("localized book", preview.getLocalizedName());
+        assertEquals("localized book", preview.getItemName());
         assertTrue(preview.isUnbreakable());
         assertTrue(preview.hasItemFlag(ItemFlag.HIDE_ENCHANTS));
         assertTrue(preview.hasItemFlag(ItemFlag.HIDE_ATTRIBUTES));
@@ -118,12 +118,12 @@ class FeedbackFeaturesTest {
 
         @Override
         public List<String> getLore() {
-            loreOwner.set(this);
+            loreOwner.set(meta());
             return super.getLore();
         }
 
         @Override
-        public LoreReadMeta clone() {
+        protected LoreReadMeta copy() {
             LoreReadMeta copy = new LoreReadMeta(loreOwner);
             copyTo(copy);
             return copy;
@@ -256,7 +256,7 @@ class FeedbackFeaturesTest {
     }
 
     private void assertSortAvailability(ServerFixture fixture, boolean expected) {
-        assertEquals(expected ? Material.HOPPER : Material.STAINED_GLASS_PANE,
+        assertEquals(expected ? Material.HOPPER : Material.MAGENTA_STAINED_GLASS_PANE,
                 fixture.view.getTopInventory().getItem(fixture.menu().layout.sort).getType());
         if (!expected) {
             MenuHolder original = fixture.menu();
@@ -332,14 +332,14 @@ class FeedbackFeaturesTest {
     void itemAndConfirmationSortSlotsAreInertFillers() throws Exception {
         ServerFixture fixture = new ServerFixture();
         fixture.openTable();
-        assertEquals(Material.STAINED_GLASS_PANE, fixture.view.getTopInventory()
+        assertEquals(Material.MAGENTA_STAINED_GLASS_PANE, fixture.view.getTopInventory()
                 .getItem(fixture.menu().layout.sort).getType());
         fixture.click(fixture.menu().layout.sort, ClickType.LEFT);
         assertTrue(fixture.tasks.isEmpty());
         fixture.confirmPage();
         fixture.click(fixture.menu().layout.sort, ClickType.LEFT);
         assertTrue(fixture.tasks.isEmpty());
-        assertEquals(Material.STAINED_GLASS_PANE, fixture.view.getTopInventory()
+        assertEquals(Material.MAGENTA_STAINED_GLASS_PANE, fixture.view.getTopInventory()
                 .getItem(fixture.menu().layout.sort).getType());
     }
 

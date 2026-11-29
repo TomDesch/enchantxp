@@ -118,7 +118,7 @@ class EnchantTransactionTest {
         assertFalse(Enchantments.legal(book, ServerFixture.SMITE, 1));
         assertFalse(Enchantments.legal(book, ServerFixture.CUSTOM, 1));
         Enchantment impostor = mock(Enchantment.class);
-        when(impostor.getName()).thenReturn("DAMAGE_ALL");
+        when(impostor.getKey()).thenReturn(org.bukkit.NamespacedKey.minecraft("sharpness"));
         assertFalse(Enchantments.legal(book, impostor, 3));
         assertTrue(commit(fixture.session(), 3));
         assertEquals(875, Experience.total(fixture.level, fixture.progress));
@@ -132,7 +132,7 @@ class EnchantTransactionTest {
         book = new ItemStack(Material.BOOK, 2);
         assertTrue(Enchantments.supported(book));
         assertFalse(Enchantments.supported(new ItemStack(Material.ENCHANTED_BOOK, 2)));
-        assertFalse(Enchantments.supported(new ItemStack(Material.BOOK_AND_QUILL)));
+        assertFalse(Enchantments.supported(new ItemStack(Material.WRITABLE_BOOK)));
         assertFalse(Enchantments.supported(new ItemStack(Material.WRITTEN_BOOK)));
     }
 

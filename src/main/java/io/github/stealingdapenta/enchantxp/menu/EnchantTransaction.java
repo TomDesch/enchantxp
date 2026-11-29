@@ -239,7 +239,7 @@ final class EnchantTransaction {
         try {
             ItemStack actual = player.getInventory()
                                      .getItem(slot);
-            if (actual == null || actual.getType() == Material.AIR) {
+            if (actual == null || actual.getType().isAir()) {
                 return true;
             }
         } catch (RuntimeException readback) {
@@ -278,7 +278,7 @@ final class EnchantTransaction {
     }
 
     private static boolean empty(ItemStack item) {
-        return item == null || item.getType() == Material.AIR || item.getAmount() == 0;
+        return item == null || item.getType().isAir() || item.getAmount() == 0;
     }
 
     static final class OutputSpaceException extends IllegalStateException {

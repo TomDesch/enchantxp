@@ -69,7 +69,7 @@ class TableMenusTest {
                     "enchantments:\n  LOOT_BONUS_BLOCKS:\n    base-xp: 25000\n    max-level: 70\n");
             fixture.items.put(0, new ItemStack(Material.BOOK));
             fixture.open();
-            Enchantment fortune = Enchantment.getByName("LOOT_BONUS_BLOCKS");
+            Enchantment fortune = Enchantments.byName("LOOT_BONUS_BLOCKS");
             int slot = fixture.menu().choices.entrySet().stream()
                     .filter(entry -> entry.getValue().equals(fortune)).findFirst().get().getKey();
             fixture.click(slot, ClickType.LEFT);
@@ -113,8 +113,8 @@ class TableMenusTest {
                     ChatColor.stripColor(text.name(first)), ChatColor.stripColor(text.name(second)));
             for (int mode = 0; mode < 4; mode++) {
                 List<Enchantment> expected = new ArrayList<Enchantment>(defaults);
-                if (mode == 1) { expected.sort(names.thenComparing(Enchantment::getName)); }
-                if (mode == 2) { expected.sort(names.reversed().thenComparing(Enchantment::getName)); }
+                if (mode == 1) { expected.sort(names.thenComparing(Enchantments::configName)); }
+                if (mode == 2) { expected.sort(names.reversed().thenComparing(Enchantments::configName)); }
                 List<Enchantment> actual = new ArrayList<Enchantment>();
                 assertEquals(0, fixture.menu().index);
                 int pages = fixture.menu().pages;
@@ -283,7 +283,7 @@ class TableMenusTest {
         assertEquals(Material.BARRIER, inventory.getItem(footer + 4).getType());
         assertEquals(Material.ARROW, inventory.getItem(footer).getType());
         assertEquals(Material.HOPPER, inventory.getItem(footer + 7).getType());
-        assertEquals(Material.EXP_BOTTLE, inventory.getItem(footer + 5).getType());
+        assertEquals(Material.EXPERIENCE_BOTTLE, inventory.getItem(footer + 5).getType());
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             assertNotNull(inventory.getItem(slot));
         }
@@ -327,7 +327,7 @@ class TableMenusTest {
         fixture.click(TableMenus.NEXT_SLOT, ClickType.LEFT);
         fixture.tick();
         choices.addAll(fixture.menu().choices.values());
-        assertEquals(30, choices.size());
+        assertEquals(43, choices.size());
         assertEquals(Material.BOOK, fixture.items.get(0).getType());
         assertEquals(0, fixture.writes);
     }
@@ -360,9 +360,9 @@ class TableMenusTest {
         assertNull(page.view.getTopInventory().getItem(21));
         assertEquals(Material.ANVIL, page.view.getTopInventory().getItem(23).getType());
         for (int slot = 0; slot < 9; slot++) {
-            assertEquals(2, page.view.getTopInventory().getItem(slot).getDurability());
+            assertEquals(Material.MAGENTA_STAINED_GLASS_PANE, page.view.getTopInventory().getItem(slot).getType());
         }
-        assertEquals(15, page.view.getTopInventory().getItem(22).getDurability());
+        assertEquals(Material.BLACK_STAINED_GLASS_PANE, page.view.getTopInventory().getItem(22).getType());
     }
 
     private ServerFixture fixture;
@@ -487,12 +487,7 @@ class TableMenusTest {
                 if (rejection == 2) {
                     Player foreign = mock(Player.class);
                     when(foreign.getUniqueId()).thenReturn(UUID.randomUUID());
-                    fixture.view = new InventoryView() {
-                        @Override public Inventory getTopInventory() { return original.getTopInventory(); }
-                        @Override public Inventory getBottomInventory() { return fixture.inventory; }
-                        @Override public Player getPlayer() { return foreign; }
-                        @Override public InventoryType getType() { return InventoryType.CHEST; }
-                    };
+                    fixture.view = fixture.new View(original.getTopInventory(), fixture.inventory, foreign);
                     event = new InventoryClickEvent(fixture.view, InventoryType.SlotType.QUICKBAR,
                             original.getTopInventory().getSize() + 27, click, InventoryAction.MOVE_TO_OTHER_INVENTORY);
                 }
@@ -683,12 +678,7 @@ class TableMenusTest {
         assertTrue(fixture.tasks.isEmpty());
         Player foreign = mock(Player.class);
         when(foreign.getUniqueId()).thenReturn(UUID.randomUUID());
-        InventoryView foreignView = new InventoryView() {
-            @Override public Inventory getTopInventory() { return fixture.view.getTopInventory(); }
-            @Override public Inventory getBottomInventory() { return fixture.inventory; }
-            @Override public Player getPlayer() { return foreign; }
-            @Override public InventoryType getType() { return InventoryType.CHEST; }
-        };
+        InventoryView foreignView = fixture.new View(fixture.view.getTopInventory(), fixture.inventory, foreign);
         InventoryClickEvent foreignEvent = new InventoryClickEvent(foreignView, InventoryType.SlotType.CONTAINER, 11, ClickType.LEFT, InventoryAction.PICKUP_ALL);
         fixture.menus.click(foreignEvent);
         assertTrue(foreignEvent.isCancelled());
@@ -846,7 +836,7 @@ class TableMenusTest {
                 fixture.menus.quit(new PlayerQuitEvent(fixture.player, "quit"));
                 when(fixture.player.isOnline()).thenReturn(false);
             } else {
-                fixture.menus.death(new PlayerDeathEvent(fixture.player, Collections.emptyList(), 0, "death"));
+                fixture.menus.death(new PlayerDeathEvent(fixture.player, null, Collections.emptyList(), 0, "death"));
                 when(fixture.player.isDead()).thenReturn(true);
             }
             clearInvocations(fixture.player);
@@ -987,7 +977,7 @@ class TableMenusTest {
         fixture.menus.held(held);
         assertTrue(held.isCancelled());
         fixture.click(TableMenus.CONFIRM_SLOT, ClickType.LEFT);
-        fixture.menus.death(new PlayerDeathEvent(fixture.player, Collections.emptyList(), 0, "death"));
+        fixture.menus.death(new PlayerDeathEvent(fixture.player, null, Collections.emptyList(), 0, "death"));
         fixture.tick();
         assertEquals(0, fixture.writes);
     }
@@ -1266,17 +1256,17 @@ class TableMenusTest {
                 String.CASE_INSENSITIVE_ORDER.compare(ChatColor.stripColor(text.name(first)), ChatColor.stripColor(text.name(second)));
         for (int cycle = 0; cycle < 4; cycle++) {
             List<Enchantment> expected = new ArrayList<Enchantment>(defaults);
-            if (cycle == 1) { expected.sort(names.thenComparing(Enchantment::getName)); }
-            if (cycle == 2) { expected.sort(names.reversed().thenComparing(Enchantment::getName)); }
+            if (cycle == 1) { expected.sort(names.thenComparing(Enchantments::configName)); }
+            if (cycle == 2) { expected.sort(names.reversed().thenComparing(Enchantments::configName)); }
             assertEquals(0, fixture.menu().index);
             assertEquals(expected.subList(0, 28), enchantmentOrder());
             fixture.click(TableMenus.NEXT_SLOT, ClickType.LEFT);
             fixture.tick();
             List<Enchantment> all = new ArrayList<Enchantment>(expected.subList(0, 28));
             List<Enchantment> second = enchantmentOrder();
-            assertEquals(expected.subList(28, 30), second);
+            assertEquals(expected.subList(28, 43), second);
             all.addAll(second);
-            assertEquals(30, new HashSet<Enchantment>(all).size());
+            assertEquals(43, new HashSet<Enchantment>(all).size());
             if (cycle < 3) {
                 MenuHolder before = fixture.menu();
                 fixture.click(TableMenus.SORT_SLOT, ClickType.LEFT);
@@ -1356,7 +1346,7 @@ class TableMenusTest {
         fixture.click(TableMenus.BACK_SLOT, ClickType.LEFT);
         fixture.tick();
         assertEquals(MenuStage.ITEM, fixture.menu().page);
-        assertEquals(Material.STAINED_GLASS_PANE, fixture.view.getTopInventory().getItem(TableMenus.SORT_SLOT).getType());
+        assertEquals(Material.MAGENTA_STAINED_GLASS_PANE, fixture.view.getTopInventory().getItem(TableMenus.SORT_SLOT).getType());
         fixture.items.put(17, new ItemStack(Material.DIAMOND_SWORD));
         fixture.select(17, ClickType.LEFT);
         fixture.tick();
@@ -1429,12 +1419,7 @@ class TableMenusTest {
         when(other.getOpenInventory()).thenAnswer(call -> view.get());
         when(other.openInventory(any(Inventory.class))).thenAnswer(call -> {
             Inventory top = call.getArgument(0);
-            view.set(new InventoryView() {
-                @Override public Inventory getTopInventory() { return top; }
-                @Override public Inventory getBottomInventory() { return inventory; }
-                @Override public Player getPlayer() { return other; }
-                @Override public InventoryType getType() { return InventoryType.CHEST; }
-            });
+            view.set(fixture.new View(top, inventory, other));
             return view.get();
         });
         fixture.menus.interact(new PlayerInteractEvent(other, Action.RIGHT_CLICK_BLOCK, null,

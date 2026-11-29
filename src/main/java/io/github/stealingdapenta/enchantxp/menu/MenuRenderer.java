@@ -67,7 +67,7 @@ final class MenuRenderer {
         if (sort == EnchantSession.Sort.DESCENDING) {
             names = names.reversed();
         }
-        choices.sort(names.thenComparing(Enchantment::getName));
+        choices.sort(names.thenComparing(Enchantments::configName));
         levels.sort(sort == EnchantSession.Sort.ASCENDING ? Comparator.naturalOrder() : Comparator.reverseOrder());
     }
 

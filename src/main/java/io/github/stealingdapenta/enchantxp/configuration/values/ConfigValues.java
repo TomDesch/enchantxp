@@ -6,6 +6,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -120,22 +122,73 @@ public final class ConfigValues {
         return section;
     }
 
+    private static final Map<String, String> LEGACY_ITEMS = Map.ofEntries(
+            Map.entry("BOOK_AND_QUILL", "WRITABLE_BOOK"), Map.entry("EXP_BOTTLE", "EXPERIENCE_BOTTLE"),
+            Map.entry("ENCHANTMENT_TABLE", "ENCHANTING_TABLE"), Map.entry("SIGN", "OAK_SIGN"),
+            Map.entry("CARROT_STICK", "CARROT_ON_A_STICK"),
+            Map.entry("WOOD_SWORD", "WOODEN_SWORD"), Map.entry("WOOD_AXE", "WOODEN_AXE"),
+            Map.entry("WOOD_PICKAXE", "WOODEN_PICKAXE"), Map.entry("WOOD_SPADE", "WOODEN_SHOVEL"),
+            Map.entry("WOOD_HOE", "WOODEN_HOE"), Map.entry("STONE_SPADE", "STONE_SHOVEL"),
+            Map.entry("IRON_SPADE", "IRON_SHOVEL"), Map.entry("DIAMOND_SPADE", "DIAMOND_SHOVEL"),
+            Map.entry("GOLD_SPADE", "GOLDEN_SHOVEL"), Map.entry("GOLD_AXE", "GOLDEN_AXE"),
+            Map.entry("GOLD_PICKAXE", "GOLDEN_PICKAXE"), Map.entry("GOLD_SWORD", "GOLDEN_SWORD"),
+            Map.entry("GOLD_HOE", "GOLDEN_HOE"), Map.entry("GOLD_HELMET", "GOLDEN_HELMET"),
+            Map.entry("GOLD_CHESTPLATE", "GOLDEN_CHESTPLATE"), Map.entry("GOLD_LEGGINGS", "GOLDEN_LEGGINGS"),
+            Map.entry("GOLD_BOOTS", "GOLDEN_BOOTS"));
+    private static final Map<String, String> LEGACY_COLORS = Map.of(
+            "STAINED_GLASS_PANE", "STAINED_GLASS_PANE", "STAINED_GLASS", "STAINED_GLASS",
+            "WOOL", "WOOL", "CARPET", "CARPET", "STAINED_CLAY", "TERRACOTTA",
+            "CONCRETE", "CONCRETE", "CONCRETE_POWDER", "CONCRETE_POWDER");
+    private static final List<String> COLOR_DATA = List.of(
+            "WHITE", "ORANGE", "MAGENTA", "LIGHT_BLUE", "YELLOW", "LIME", "PINK", "GRAY",
+            "LIGHT_GRAY", "CYAN", "PURPLE", "BLUE", "BROWN", "GREEN", "RED", "BLACK");
+    private static final List<Material> STONE_DATA = List.of(
+            Material.STONE, Material.GRANITE, Material.POLISHED_GRANITE, Material.DIORITE,
+            Material.POLISHED_DIORITE, Material.ANDESITE, Material.POLISHED_ANDESITE);
+
     /**
-     * Requires an exact legacy item-material name; AIR and block-only materials are not accepted.
+     * Requires an exact modern item name or a supported legacy alias. AIR and block-only materials are rejected.
      *
      * @throws IllegalArgumentException with the path for an unknown or unusable material
      */
     public static Material material(Object value, String path) {
-        if (value instanceof String) {
-            try {
-                Material material = Material.valueOf((String) value);
-                if (material != Material.AIR && material.isItem()) {
-                    return material;
+        return iconMaterial(value, path, 0, path);
+    }
+
+    /** Reports whether a legacy alias interprets item data as a color or damage. */
+    public static boolean usesLegacyIconData(Object value) {
+        if (!(value instanceof String name)) {
+            return false;
+        }
+        String renamed = LEGACY_ITEMS.get(name);
+        return LEGACY_COLORS.containsKey(name) || (renamed != null && Material.valueOf(renamed).getMaxDurability() > 0);
+    }
+
+    /** Resolves a legacy data variant to a modern type; ordinary durable items retain their explicit damage. */
+    public static Material iconMaterial(Object value, String path, int data, String dataPath) {
+        if (value instanceof String name) {
+            String variant = LEGACY_COLORS.get(name);
+            if (variant != null) {
+                if (data < 0 || data >= COLOR_DATA.size()) {
+                    throw new IllegalArgumentException(dataPath + " must be 0..15 for " + name);
                 }
-            } catch (IllegalArgumentException ignored) {
-                // Report the configuration path rather than an enum implementation detail.
+                return Material.valueOf(COLOR_DATA.get(data) + "_" + variant);
+            }
+            if (name.equals("ANVIL") && data >= 1 && data <= 2) {
+                return data == 1 ? Material.CHIPPED_ANVIL : Material.DAMAGED_ANVIL;
+            }
+            if (name.equals("STONE") && data >= 0 && data < STONE_DATA.size()) {
+                return STONE_DATA.get(data);
+            }
+            String modern = LEGACY_ITEMS.getOrDefault(name, name);
+            Material material = Material.getMaterial(modern);
+            if (material != null && !modern.startsWith("LEGACY_") && !material.isAir() && material.isItem()) {
+                if (data != 0 && (data < 0 || data > material.getMaxDurability())) {
+                    throw new IllegalArgumentException(dataPath + " is not supported for " + name);
+                }
+                return material;
             }
         }
-        throw new IllegalArgumentException(path + " must name a non-AIR legacy item material");
+        throw new IllegalArgumentException(path + " must name a modern item material or supported legacy alias");
     }
 }

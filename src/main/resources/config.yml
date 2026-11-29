@@ -14,8 +14,8 @@ max-cost: 1000000
 # Without shelves, add the surcharge below. Each shelf reduces it toward zero.
 # Percentages: whole numbers, 0..1000000. Shelf limit: 1..15.
 # Prices round up after the surcharge; max-cost still applies.
-# Exact vanilla 1.12.2 scan: two blocks out, table height and one above,
-# with air in the intervening gap at both heights. No neighboring chunks load.
+# EnchantXP uses its legacy pricing layout: ordinary bookshelves two blocks out,
+# at table height or one above, with air in the gap at both heights. Chunks stay unloaded.
 bookshelf-pricing:
   enabled: true
   zero-shelf-penalty-percent: 150
@@ -120,11 +120,38 @@ enchantments:
     name: 'Lure'
   VANISHING_CURSE:
     name: 'Curse of Vanishing'
+  LOYALTY:
+    name: 'Loyalty'
+  IMPALING:
+    name: 'Impaling'
+  RIPTIDE:
+    name: 'Riptide'
+  CHANNELING:
+    name: 'Channeling'
+  MULTISHOT:
+    name: 'Multishot'
+  QUICK_CHARGE:
+    name: 'Quick Charge'
+  PIERCING:
+    name: 'Piercing'
+  DENSITY:
+    name: 'Density'
+  BREACH:
+    name: 'Breach'
+  WIND_BURST:
+    name: 'Wind Burst'
+  LUNGE:
+    name: 'Lunge'
+  SOUL_SPEED:
+    name: 'Soul Speed'
+  SWIFT_SNEAK:
+    name: 'Swift Sneak'
 
 # Item caps take priority over enchantment caps, then vanilla limits.
-# Use the 1.12.2 item and enchantment names. A cap of 0 blocks purchases.
+# Use modern item names and the enchantment identifiers above. A cap of 0 blocks purchases.
 # Existing enchantments are left alone.
 # BOOK caps also cover ENCHANTED_BOOK, unless it has its own cap for that enchantment.
+# PUMPKIN caps also cover CARVED_PUMPKIN, unless it has its own cap for that enchantment.
 items: {}
 # Example (replace items: {} above, do not duplicate the key):
 # items:
@@ -147,7 +174,7 @@ lore-style:
   text-color: '&7'
 
 # Use & color codes. 3..6 rows show 7/14/21/28 choices per page.
-# Use Minecraft 1.12.2 item names and data values, not modern item names.
+# Use modern item names. Data is normally 0; nonzero values are for damage or supported legacy variants.
 # Enchantment choices always appear as enchanted books.
 # Available UI tokens: {player}, {item}, {enchantment}, {level}, {current}, {max},
 # {cost}, {balance}, {page}, {pages}. Titles are cropped to 32 code units.
@@ -194,18 +221,18 @@ ui:
     - '{label}Selected item: {text}display only'
   icons:
     fill:
-      material: STAINED_GLASS_PANE
-      data: 15
+      material: BLACK_STAINED_GLASS_PANE
+      data: 0
       name: ' '
       lore: []
     border:
-      material: STAINED_GLASS_PANE
-      data: 2
+      material: MAGENTA_STAINED_GLASS_PANE
+      data: 0
       name: ' '
       lore: []
     accent:
-      material: STAINED_GLASS_PANE
-      data: 2
+      material: MAGENTA_STAINED_GLASS_PANE
+      data: 0
       name: '&5EnchantXP'
       lore: []
     back:
@@ -257,7 +284,7 @@ ui:
       lore:
         - '{action}Left-click one compatible item below.'
     info:
-      material: EXP_BOTTLE
+      material: EXPERIENCE_BOTTLE
       data: 0
       name: '&dBalance: &f{balance} XP'
       lore:

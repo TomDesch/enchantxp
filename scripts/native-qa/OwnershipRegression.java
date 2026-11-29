@@ -14,6 +14,7 @@ public final class OwnershipRegression {
     private static final byte[] OWNER = bytes("# original\r\nconfig-version: 1\r\nbase-xp: 25000\r\n# owner edit after SUMMARY\r\n");
 
     public static void main(String[] args) throws Exception {
+        exactPlatform();
         Path directory = Files.createDirectory(Paths.get(args[0]));
         Path file = directory.resolve("config.yml");
         try {
@@ -85,6 +86,21 @@ public final class OwnershipRegression {
             Files.deleteIfExists(file);
             Files.delete(directory);
         }
+    }
+
+    private static void exactPlatform() {
+        String paper = "26.3-265-26549c0 (MC: 26.3)";
+        String spigot = "201-Spigot-test (MC: 26.3)";
+        if (!EnchantQA.matchesPlatform("Paper", paper, "Paper") ||
+                !EnchantQA.matchesPlatform("Spigot", spigot, "Spigot") ||
+                EnchantQA.matchesPlatform("Paper", paper, "Spigot") ||
+                EnchantQA.matchesPlatform("Spigot", spigot, "Paper") ||
+                EnchantQA.matchesPlatform("Paper", "26.3-build (MC: 26.3.1)", "Paper") ||
+                EnchantQA.matchesPlatform("Spigot", "201-Spigot-test (MC: 26.30)", "Spigot") ||
+                EnchantQA.matchesPlatform("CraftBukkit", spigot, "Spigot")) {
+            throw new AssertionError("Native fixture accepted the wrong platform/version or rejected exact 26.3");
+        }
+        System.out.println("PASS: native platform guard accepts exact Paper and Spigot 26.3 only");
     }
 
     private static void refused(IoAction action) throws IOException {

@@ -2,14 +2,16 @@ package io.github.stealingdapenta.enchantxp.administration;
 
 import io.github.stealingdapenta.enchantxp.configuration.values.ConfigValues;
 import io.github.stealingdapenta.enchantxp.configuration.values.NumericRule;
+import io.github.stealingdapenta.enchantxp.enchanting.Enchantments;
 import io.github.stealingdapenta.enchantxp.enchanting.Prices;
 import io.github.stealingdapenta.enchantxp.presentation.LoreStyle;
+import io.github.stealingdapenta.enchantxp.presentation.MenuSounds;
+import io.github.stealingdapenta.enchantxp.presentation.MenuText;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
@@ -70,8 +72,9 @@ final class ConfigFields {
                         throw new IllegalArgumentException(prompt());
                     }
                 case MATERIAL:
-                    return ConfigValues.material(input.toUpperCase(Locale.ROOT), name)
-                                       .name();
+                    String material = input.toUpperCase(Locale.ROOT);
+                    ConfigValues.material(material, path);
+                    return material;
                 case SOUND:
                     return soundInput(input);
                 default:
@@ -89,9 +92,9 @@ final class ConfigFields {
                 case DECIMAL:
                     return setting + numeric.instruction() + " " + help;
                 case MATERIAL:
-                    return setting + "Enter a Minecraft 1.12.2 item name, for example DIAMOND_SWORD. Blank is not allowed.";
+                    return setting + "Enter a modern item name, for example DIAMOND_SWORD. Blank is not allowed.";
                 case SOUND:
-                    return setting + "Enter a Minecraft 1.12.2 sound name, or <blank> for silence.";
+                    return setting + "Enter a registered sound key or Bukkit sound name, or <blank> for silence.";
                 default:
                     return textPrompt(name, true);
             }
@@ -102,14 +105,8 @@ final class ConfigFields {
         }
 
         private String soundInput(String input) {
-            String sound = input.toUpperCase(Locale.ROOT);
-            if (!sound.isEmpty()) {
-                try {
-                    Sound.valueOf(sound);
-                } catch (IllegalArgumentException failure) {
-                    throw new IllegalArgumentException(prompt());
-                }
-            }
+            String sound = input.indexOf(':') >= 0 || input.indexOf('.') >= 0 ? input : input.toUpperCase(Locale.ROOT);
+            MenuSounds.resolveSound(sound, path);
             return sound;
         }
     }
@@ -130,7 +127,7 @@ final class ConfigFields {
         fields.add(percent("bookshelf-pricing.zero-shelf-penalty-percent", "No-shelf surcharge", "Extra cost when no bookshelves are nearby."));
         fields.add(percent("bookshelf-pricing.per-bookshelf-reduction-percent", "Discount per shelf", "Removes this many surcharge points per shelf."));
         fields.add(
-                integer("bookshelf-pricing.max-bookshelves", "Shelf limit", "Vanilla 1.12.2 counts at most " + NumericRule.SHELVES.maximumInteger() + ". Shelves sit two blocks out, at table height or one above. The intervening gap must be air at both heights. No chunks are loaded.", NumericRule.SHELVES));
+                integer("bookshelf-pricing.max-bookshelves", "Shelf limit", "EnchantXP counts at most " + NumericRule.SHELVES.maximumInteger() + " ordinary shelves. Shelves sit two blocks out, at table height or one above. The intervening gap must be air at both heights. No chunks are loaded.", NumericRule.SHELVES));
         return fields;
     }
 
@@ -147,7 +144,7 @@ final class ConfigFields {
     List<Field> sounds(String category) {
         String path = "sounds." + category + ".";
         List<Field> fields = new ArrayList<>();
-        fields.add(new Field(path + "sound", "Sound", "A 1.12.2 sound name. <blank> turns this sound off.", Kind.SOUND));
+        fields.add(new Field(path + "sound", "Sound", "Use a registered sound key or Bukkit sound name. <blank> turns it off.", Kind.SOUND));
         fields.add(new Field(path + "volume", "Volume", "0 is silent; 1 is normal volume.", NumericRule.VOLUME));
         fields.add(new Field(path + "pitch", "Pitch", "1 is normal pitch; lower sounds deeper.", NumericRule.PITCH));
         return fields;
@@ -163,9 +160,9 @@ final class ConfigFields {
             String path = section + "." + key;
             Object value = defaults.get(path);
             if (key.equals("material")) {
-                fields.add(new Field(path, "Item", "Use a legacy 1.12.2 item name.", Kind.MATERIAL));
+                fields.add(new Field(path, "Item", "Use a modern item name or supported legacy alias.", Kind.MATERIAL));
             } else if (key.equals("data")) {
-                fields.add(integer(path, "Item data", "Legacy item variant or durability.", NumericRule.ITEM_DATA));
+                fields.add(integer(path, "Item data", "Normally 0; nonzero values are for damage or supported legacy variants.", NumericRule.ITEM_DATA));
             } else if (value instanceof List) {
                 fields.add(new Field(path, displayName(path, key), "Edit, add or remove lines. Blank lines are allowed.", Kind.LINES));
             } else {
@@ -176,6 +173,14 @@ final class ConfigFields {
     }
 
     Object effective(YamlConfiguration document, String path) {
+        if (path.startsWith("ui.icons.") && (path.endsWith(".material") || path.endsWith(".data"))) {
+            try {
+                MenuText.Icon icon = MenuText.resolveIcon(document, defaults, path.substring(0, path.lastIndexOf('.')));
+                return path.endsWith(".material") ? icon.material().name() : icon.data();
+            } catch (IllegalArgumentException invalidDraftPair) {
+                // Show the raw fields so a temporarily invalid material/data pair can still be edited.
+            }
+        }
         if (document.contains(path, true)) {
             return document.get(path);
         }
@@ -209,7 +214,7 @@ final class ConfigFields {
             return true;
         }
         if (path.endsWith(".max-level")) {
-            Enchantment enchantment = Enchantment.getByName(path.split("\\.")[1]);
+            Enchantment enchantment = Enchantments.byName(path.split("\\.")[1]);
             return enchantment == null ? 1 : enchantment.getMaxLevel();
         }
         return null;

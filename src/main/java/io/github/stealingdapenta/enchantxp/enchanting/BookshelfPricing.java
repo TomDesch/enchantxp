@@ -11,7 +11,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
 
 /**
- * Legacy enchanting power scan. No query may cause a neighboring chunk to load.
+ * Legacy shelf pricing geometry with modern world bounds and air variants.
  */
 public final class BookshelfPricing {
 
@@ -80,7 +80,7 @@ public final class BookshelfPricing {
     }
 
     /**
-     * Counts reachable 1.12.2 shelves through two-block-high air gaps without loading chunks.
+     * Counts ordinary bookshelves through the legacy two-block-high air gaps without loading chunks.
      * Returns zero without inspecting the world when disabled.
      *
      * @throws IllegalStateException if an enabled scan runs off the server thread
@@ -99,7 +99,7 @@ public final class BookshelfPricing {
         int count = 0;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                if ((dx == 0 && dz == 0) || !is(world, x + dx, y, z + dz, Material.AIR) || !is(world, x + dx, y + 1, z + dz, Material.AIR)) {
+                if ((dx == 0 && dz == 0) || !material(world, x + dx, y, z + dz).isAir() || !material(world, x + dx, y + 1, z + dz).isAir()) {
                     continue;
                 }
                 count += shelves(world, x + dx * 2, y, z + dz * 2);
@@ -113,11 +113,13 @@ public final class BookshelfPricing {
     }
 
     private static int shelves(World world, int x, int y, int z) {
-        return (is(world, x, y, z, Material.BOOKSHELF) ? 1 : 0) + (is(world, x, y + 1, z, Material.BOOKSHELF) ? 1 : 0);
+        return (material(world, x, y, z) == Material.BOOKSHELF ? 1 : 0) + (material(world, x, y + 1, z) == Material.BOOKSHELF ? 1 : 0);
     }
 
-    private static boolean is(World world, int x, int y, int z, Material material) {
-        return y >= 0 && y <= 255 && world.isChunkLoaded(x >> 4, z >> 4) && world.getBlockAt(x, y, z)
-                                                                                 .getType() == material;
+    private static Material material(World world, int x, int y, int z) {
+        if (y < world.getMinHeight() || y >= world.getMaxHeight() || !world.isChunkLoaded(x >> 4, z >> 4)) {
+            return Material.BARRIER;
+        }
+        return world.getBlockAt(x, y, z).getType();
     }
 }

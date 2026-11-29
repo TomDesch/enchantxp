@@ -187,7 +187,7 @@ public final class Prices {
         if (level < 1 || level > EnchantPolicy.MAX_LEVEL) {
             return -1;
         }
-        String name = enchantment == null ? "" : enchantment.getName();
+        String name = Enchantments.configName(enchantment);
         return value(name, level);
     }
 

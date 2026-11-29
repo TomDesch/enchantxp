@@ -22,11 +22,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
- * Validated templates and legacy icon styles, rendered once without interpreting inserted values.
+ * Validated templates and icon styles, rendered once without interpreting inserted values.
  */
 public final class MenuText {
 
@@ -38,18 +39,17 @@ public final class MenuText {
     private static final String NAME_SUFFIX = ".name";
     private static final int MAX_TITLE_LENGTH = 32;
     private static final Pattern TOKEN = Pattern.compile("\\{([^{}]+)}");
+    private static final Map<String, Integer> LEGACY_PANE_DATA = Map.of("ui.icons.fill", 15, "ui.icons.border", 2, "ui.icons.accent", 2);
     private static final Set<String> UI_TOKENS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("player", "item", "enchantment", "level", "current", "max", "cost", "balance", "page", "pages", "missing")));
     private final Map<String, String> strings;
     private final Map<String, List<String>> lists;
-    private final Map<String, Material> materials;
-    private final Map<String, Short> data;
+    private final Map<String, Icon> icons;
     private final LoreStyle loreStyle;
 
-    private MenuText(Map<String, String> strings, Map<String, List<String>> lists, Map<String, Material> materials, Map<String, Short> data, LoreStyle loreStyle) {
+    private MenuText(Map<String, String> strings, Map<String, List<String>> lists, Map<String, Icon> icons, LoreStyle loreStyle) {
         this.strings = Collections.unmodifiableMap(new HashMap<>(strings));
         this.lists = Collections.unmodifiableMap(new HashMap<>(lists));
-        this.materials = Collections.unmodifiableMap(new HashMap<>(materials));
-        this.data = Collections.unmodifiableMap(new HashMap<>(data));
+        this.icons = Map.copyOf(icons);
         this.loreStyle = loreStyle;
     }
 
@@ -65,32 +65,56 @@ public final class MenuText {
         validateTree(config, defaults, "messages");
         Map<String, String> strings = new HashMap<>();
         Map<String, List<String>> lists = new HashMap<>();
-        Map<String, Material> materials = new HashMap<>();
-        Map<String, Short> data = new HashMap<>();
+        Map<String, Icon> icons = new HashMap<>();
         for (String path : defaults.getKeys(true)) {
             if (isTemplatePath(defaults, path)) {
-                readTemplate(config, defaults, path, strings, lists, materials, data);
+                readTemplate(config, defaults, path, strings, lists, icons);
             }
         }
         readNames(config, defaults, strings);
-        return new MenuText(strings, lists, materials, data, LoreStyle.read(config));
+        return new MenuText(strings, lists, icons, LoreStyle.read(config));
     }
 
     private static boolean isTemplatePath(ConfigurationSection defaults, String path) {
-        return (path.startsWith(UI_PATH) || path.startsWith(MESSAGE_PATH)) && !defaults.isConfigurationSection(path) && !path.equals("ui.rows");
+        return (path.startsWith(UI_PATH) || path.startsWith(MESSAGE_PATH)) && !defaults.isConfigurationSection(path)
+                && !path.equals("ui.rows") && !path.endsWith(".data");
     }
 
-    private static void readTemplate(ConfigurationSection config, ConfigurationSection defaults, String path, Map<String, String> strings, Map<String, List<String>> lists, Map<String, Material> materials, Map<String, Short> data) {
-        Object value = legacyTemplate(path, ConfigValues.value(config, defaults, path), defaults);
+    private static void readTemplate(ConfigurationSection config, ConfigurationSection defaults, String path, Map<String, String> strings, Map<String, List<String>> lists, Map<String, Icon> icons) {
         if (path.endsWith(".material")) {
-            materials.put(path, ConfigValues.material(value, path));
-        } else if (path.endsWith(".data")) {
-            data.put(path, (short) NumericRule.ITEM_DATA.readInteger(value, path));
-        } else if (defaults.get(path) instanceof List) {
+            String iconPath = path.substring(0, path.lastIndexOf('.'));
+            icons.put(iconPath, resolveIcon(config, defaults, iconPath));
+            return;
+        }
+        Object value = legacyTemplate(path, ConfigValues.value(config, defaults, path), defaults);
+        if (defaults.get(path) instanceof List) {
             lists.put(path, readLore(config, path, value));
         } else {
             strings.put(path, template(value, path));
         }
+    }
+
+    /** Resolves the material and effective numeric data together, including sparse legacy defaults. */
+    public static Icon resolveIcon(ConfigurationSection config, ConfigurationSection defaults, String iconPath) {
+        String materialPath = iconPath + ".material";
+        String dataPath = iconPath + ".data";
+        Object value = ConfigValues.value(config, defaults, materialPath);
+        Object rawData = ConfigValues.value(config, defaults, dataPath);
+        Integer oldDefault = LEGACY_PANE_DATA.get(iconPath);
+        if (oldDefault != null) {
+            if (!config.contains(materialPath, true) && config.contains(dataPath, true)) {
+                value = "STAINED_GLASS_PANE";
+            } else if (!config.contains(dataPath, true) && ConfigValues.usesLegacyIconData(value)) {
+                rawData = oldDefault;
+            }
+        }
+        int data = NumericRule.ITEM_DATA.readInteger(rawData, dataPath);
+        return new Icon(ConfigValues.iconMaterial(value, materialPath, data, dataPath), data);
+    }
+
+    /** Whether omitting material while supplying only data selects the legacy stained-glass pane. */
+    public static boolean allowsLegacyPaneData(String iconPath) {
+        return LEGACY_PANE_DATA.containsKey(iconPath);
     }
 
     private static Object legacyTemplate(String path, Object value, ConfigurationSection defaults) {
@@ -252,7 +276,7 @@ public final class MenuText {
 
     /** Returns the configured display name for a supported catalogue enchantment, with no player context. */
     public String name(Enchantment enchantment) {
-        return text(ENCHANTMENT_PATH + enchantment.getName() + NAME_SUFFIX, Collections.emptyMap());
+        return text(ENCHANTMENT_PATH + Enchantments.configName(enchantment) + NAME_SUFFIX, Collections.emptyMap());
     }
 
     /** Returns fresh ordered lore with explicit shared roles applied before single-pass context substitution. */
@@ -286,15 +310,29 @@ public final class MenuText {
     }
 
     /**
-     * Builds a fresh legacy decoration from a known icon key on the server thread.
+     * Builds a fresh decoration from a known icon key on the server thread.
      *
      * @throws IllegalStateException if Bukkit cannot supply or apply item metadata
      */
     public ItemStack icon(String key, Map<String, String> values) {
         String path = "ui.icons." + key;
-        ItemStack item = new ItemStack(materials.get(path + ".material"), 1, data.get(path + ".data"));
-        decorate(item, text(path + NAME_SUFFIX, values), lore(path + ".lore", values));
+        Icon icon = icons.get(path);
+        ItemStack item = new ItemStack(icon.material());
+        ItemMeta meta = item.getItemMeta();
+        if (icon.damage() > 0) {
+            if (!(meta instanceof Damageable damageable)) {
+                throw new IllegalStateException("Server did not provide damageable metadata for " + path);
+            }
+            damageable.setDamage(icon.damage());
+        }
+        decorate(item, meta, text(path + NAME_SUFFIX, values), lore(path + ".lore", values));
         return item;
+    }
+
+    public record Icon(Material material, int data) {
+        private int damage() {
+            return material.getMaxDurability() > 0 ? data : 0;
+        }
     }
 
     /**

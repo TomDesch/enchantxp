@@ -55,11 +55,16 @@ public final class EnchantPermissions {
      * Disabling level permissions skips only this check, not item, price or menu access rules.
      */
     public boolean allows(Player player, Enchantment enchantment, int level) {
-        return !enabled || player.hasPermission(leaf(enchantment, level));
+        if (!enabled) {
+            return true;
+        }
+        String permission = leaf(enchantment, level);
+        return permission != null && player.hasPermission(permission);
     }
 
     static String leaf(Enchantment enchantment, int level) {
-        return ROOT + SLUGS.get(enchantment.getName()) + "." + level;
+        String slug = SLUGS.get(Enchantments.configName(enchantment));
+        return slug == null ? null : ROOT + slug + "." + level;
     }
 
     /**
@@ -98,7 +103,7 @@ public final class EnchantPermissions {
             Map<String, Boolean> root = new LinkedHashMap<>();
             desired.put(ROOT + "*", root);
             for (Map.Entry<String, String> entry : SLUGS.entrySet()) {
-                Enchantment enchantment = Enchantment.getByName(entry.getKey());
+                Enchantment enchantment = Enchantments.byName(entry.getKey());
                 String parent = ROOT + entry.getValue() + ".*";
                 root.put(parent, true);
                 Map<String, Boolean> children = new LinkedHashMap<>();

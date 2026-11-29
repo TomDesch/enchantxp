@@ -4,4 +4,6 @@ version: @version@
 
 main: local.enchantqa.EnchantQA
 
+api-version: '26.3'
+
 softdepend: [EnchantXP]

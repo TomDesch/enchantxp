@@ -53,8 +53,7 @@ class PricesTest {
         Prices overrides = Prices.read(yaml("base-xp: 2000\nmax-cost: 1000000\n" +
                 "enchantments:\n  DAMAGE_ALL:\n    levels:\n      '2': 9000\n      '3': 12000\n"));
         assertEquals(3000, overrides.upgradeCost(ServerFixture.SHARPNESS, 2, 3));
-        Enchantment fortune = mock(Enchantment.class);
-        when(fortune.getName()).thenReturn("LOOT_BONUS_BLOCKS");
+        Enchantment fortune = Enchantments.byName("LOOT_BONUS_BLOCKS");
         assertEquals(50000, prices.upgradeCost(fortune, 2, 3));
     }
 

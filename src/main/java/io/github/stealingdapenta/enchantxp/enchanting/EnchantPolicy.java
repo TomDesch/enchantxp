@@ -86,38 +86,52 @@ public final class EnchantPolicy {
                         values.put(name, cap(caps.get(name), name, caps.getCurrentPath() + "." + name));
                     }
                 }
-                items.put(material, Collections.unmodifiableMap(values));
+                if (items.putIfAbsent(material, Collections.unmodifiableMap(values)) != null) {
+                    throw new IllegalArgumentException(path + " duplicates a cap section for " + material.name());
+                }
             }
         }
         return items;
     }
 
     /**
-     * Resolves the effective purchase cap: disabled, exact item, BOOK fallback, enchantment override, then vanilla.
+     * Resolves the effective purchase cap: disabled, exact item, compatibility fallback, enchantment override, then vanilla.
      * Both book types use ENCHANTED_BOOK caps first because plain-book purchases publish an enchanted book.
      *
      * @return a cap in `0..255`; zero disallows purchasing, not possession
      */
     public int maximum(Material material, Enchantment enchantment) {
-        if (Boolean.FALSE.equals(enabled.get(enchantment.getName()))) {
+        String name = Enchantments.configName(enchantment);
+        if (name == null || Boolean.FALSE.equals(enabled.get(name))) {
             return 0;
         }
 
-        // A plain-book purchase always publishes an enchanted book, so use its effective limits.
-        if (material == Material.BOOK) {
-            material = Material.ENCHANTED_BOOK;
-        }
+        material = capMaterial(material);
         Map<String, Integer> overrides = items.get(material);
-        if (overrides != null && overrides.containsKey(enchantment.getName())) {
-            return overrides.get(enchantment.getName());
+        if (overrides != null && overrides.containsKey(name)) {
+            return overrides.get(name);
         }
-        if (material == Material.ENCHANTED_BOOK) {
-            Map<String, Integer> books = items.get(Material.BOOK);
-            if (books != null && books.containsKey(enchantment.getName())) {
-                return books.get(enchantment.getName());
+        Material fallback = fallbackCapMaterial(material);
+        if (fallback != null) {
+            Map<String, Integer> inherited = items.get(fallback);
+            if (inherited != null && inherited.containsKey(name)) {
+                return inherited.get(name);
             }
         }
-        return limits.getOrDefault(enchantment.getName(), enchantment.getMaxLevel());
+        return limits.getOrDefault(name, enchantment.getMaxLevel());
+    }
+
+    /** A plain-book purchase publishes an enchanted book, so both use its exact caps first. */
+    public static Material capMaterial(Material material) {
+        return material == Material.BOOK ? Material.ENCHANTED_BOOK : material;
+    }
+
+    /** Returns the secondary item-cap key for a normalized material, or null if none applies. */
+    public static Material fallbackCapMaterial(Material material) {
+        if (material == Material.ENCHANTED_BOOK) {
+            return Material.BOOK;
+        }
+        return material == Material.CARVED_PUMPKIN ? Material.PUMPKIN : null;
     }
 
     int registryMaximum(Enchantment enchantment) {
@@ -132,13 +146,13 @@ public final class EnchantPolicy {
     static void requireName(String name, String path) {
         if (!Enchantments.names()
                          .contains(name)) {
-            throw new IllegalArgumentException(path + " is not a vanilla 1.12.2 enchantment name");
+            throw new IllegalArgumentException(path + " is not a supported vanilla enchantment identifier");
         }
     }
 
     private static int cap(Object value, String name, String path) {
         int cap = NumericRule.LEVEL_CAP.readInteger(value, path);
-        Enchantment enchantment = Enchantment.getByName(name);
+        Enchantment enchantment = Enchantments.byName(name);
         int start = enchantment == null ? 1 : enchantment.getStartLevel();
         if (cap != 0 && cap < start) {
             throw new IllegalArgumentException(path + " must be 0 or at least " + start);
