@@ -110,4 +110,4 @@ finally {
 if ($failure) { throw $failure }
 if ($stopFailure) { throw $stopFailure }
 Assert-QaResult (Read-QaLog $log) $ready $stopped $exitCode
-Write-Output "PASS: $Platform 26.3, 140 native assertions, exact config restoration and graceful shutdown."
+Write-Output "PASS: $Platform 26.3, $qaAssertionCount native assertions, exact config restoration and graceful shutdown."

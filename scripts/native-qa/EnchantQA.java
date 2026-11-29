@@ -378,6 +378,7 @@ public final class EnchantQA extends JavaPlugin {
             }
             check("native offered choices " + type.name(), legal);
         }
+        nativeModernEquipmentChecks(prices);
         check("XP branch boundaries", Experience.atLevel(16) == 352 && Experience.atLevel(17) == 394 &&
                 Experience.atLevel(31) == 1507 && Experience.atLevel(32) == 1628);
         boolean roundTrip = true;
@@ -388,6 +389,34 @@ public final class EnchantQA extends JavaPlugin {
 
         check("XP conversion boundary roundtrips (no player)", roundTrip);
         return true;
+    }
+
+    private void nativeModernEquipmentChecks(Prices prices) {
+        ItemStack trident = new ItemStack(Material.TRIDENT);
+        check("trident offers riptide", offered(trident, Enchantment.RIPTIDE, prices));
+        trident.addEnchantment(Enchantment.LOYALTY, 1);
+        check("trident loyalty blocks riptide", !legal(trident, Enchantment.RIPTIDE, 1));
+
+        ItemStack crossbow = new ItemStack(Material.CROSSBOW);
+        check("crossbow offers multishot", offered(crossbow, Enchantment.MULTISHOT, prices));
+        crossbow.addEnchantment(Enchantment.PIERCING, 1);
+        check("crossbow piercing blocks multishot", !legal(crossbow, Enchantment.MULTISHOT, 1));
+
+        ItemStack mace = new ItemStack(Material.MACE);
+        check("mace offers density", offered(mace, Enchantment.DENSITY, prices));
+        mace.addEnchantment(Enchantment.BREACH, 1);
+        check("mace breach blocks density", !legal(mace, Enchantment.DENSITY, 1));
+
+        ItemStack spear = new ItemStack(Material.DIAMOND_SPEAR);
+        check("spear offers lunge and sharpness", offered(spear, Enchantment.LUNGE, prices)
+                && offered(spear, Enchantment.SHARPNESS, prices));
+        spear.addEnchantment(Enchantment.SMITE, 1);
+        check("spear smite blocks sharpness but not lunge", !legal(spear, Enchantment.SHARPNESS, 1)
+                && offered(spear, Enchantment.LUNGE, prices));
+    }
+
+    private boolean offered(ItemStack item, Enchantment enchantment, Prices prices) {
+        return Enchantments.choices(item, prices).contains(enchantment) && legal(item, enchantment, 1);
     }
 
     private void nativeBookChecks(Prices prices) throws Exception {
