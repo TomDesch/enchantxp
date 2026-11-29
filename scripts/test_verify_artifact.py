@@ -1,9 +1,11 @@
 """Run after Maven verify; never modifies the built upload JAR."""
 from io import BytesIO
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 import zipfile
 import xml.etree.ElementTree as ET
-from verify_artifact import ROOT, NS, inspect_jar
+from verify_artifact import ROOT, NS, inspect_jar, main
 
 
 class ArtifactCheckTest(unittest.TestCase):
@@ -24,6 +26,29 @@ class ArtifactCheckTest(unittest.TestCase):
 
     def test_valid_artifact_passes(self):
         self.assertGreater(inspect_jar(self.archive(self.entries), self.version), 0)
+
+    def test_noncanonical_root_api_version_keys_are_rejected(self):
+        for duplicate in (b"'api-version': '26.4'", b'"api-version": "26.4"', b"? api-version\n: '26.4'"):
+            entries = dict(self.entries)
+            entries["plugin.yml"] += b"\n" + duplicate + b"\n"
+            with self.subTest(duplicate=duplicate), self.assertRaises(ValueError):
+                inspect_jar(self.archive(entries), self.version)
+
+    def test_comments_and_nested_data_may_mention_api_version(self):
+        entries = dict(self.entries)
+        entries["plugin.yml"] = entries["plugin.yml"].replace(
+            b"api-version: '26.3'", b"api-version: '26.3' # 'api-version': '26.4'"
+        )
+        entries["plugin.yml"] += (
+            b"\n# 'api-version': '26.4'\nextra:\n  \"api-version\": '26.4'\n  note: |\n    api-version: '26.4'\n"
+        )
+        self.assertGreater(inspect_jar(self.archive(entries), self.version), 0)
+
+    def test_second_enchantxp_jar_is_rejected(self):
+        target = ROOT / "target"
+        artifacts = [target / f"enchantxp-{self.version}.jar", target / "enchantxp-stale.jar"]
+        with patch.object(Path, "glob", return_value=artifacts), self.assertRaisesRegex(ValueError, "exactly one upload JAR"):
+            main()
 
     def test_missing_license_is_rejected(self):
         entries = dict(self.entries)

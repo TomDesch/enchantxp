@@ -25,6 +25,20 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_api_version(metadata):
+    api_values = []
+    for line_number, line in enumerate(metadata.splitlines(), start=1):
+        if not line.strip() or line.startswith(" ") or line.lstrip("\t").startswith("#"):
+            continue
+        # Restrict the root to plain block keys so alternate YAML spellings cannot hide a duplicate.
+        key = re.match(r"([A-Za-z][A-Za-z0-9_-]*)[ \t]*:(?:[ \t]+|$)", line)
+        require(key is not None, f"Cannot verify api-version: expected a plain root key in plugin.yml at line {line_number}")
+        if key[1] == "api-version":
+            api_values.append(line[key.end():])
+    require(len(api_values) == 1 and re.fullmatch(rf"'{re.escape(API_VERSION)}'(?:[ \t]+#.*)?[ \t]*", api_values[0]),
+            f"Expected exactly one quoted api-version '{API_VERSION}'")
+
+
 def inspect_jar(artifact, version):
     with zipfile.ZipFile(artifact) as jar:
         entries = jar.infolist()
@@ -53,8 +67,7 @@ def inspect_jar(artifact, version):
         require(classes > 0, "No plugin bytecode")
         require(MAIN.replace(".", "/") + ".class" in names, "Missing main class")
         metadata = jar.read("plugin.yml").decode("utf-8")
-        api_lines = re.findall(r"(?m)^api-version[ \t]*:[ \t]*([^\r\n]*)", metadata)
-        require(api_lines == [f"'{API_VERSION}'"], f"Expected exactly one quoted api-version '{API_VERSION}'")
+        check_api_version(metadata)
         for key, value in (("name", "EnchantXP"), ("version", version), ("main", MAIN)):
             require(re.search(r"(?m)^" + key + r":\s*" + re.escape(value) + r"\s*$", metadata), "Incorrect plugin " + key)
         embedded = ET.fromstring(jar.read("META-INF/maven/io.github.stealingdapenta/enchantxp/pom.xml"))
@@ -76,6 +89,8 @@ def main():
     version = pom.findtext("m:version", namespaces=NS)
     artifact = ROOT / "target" / f"enchantxp-{version}.jar"
     require(artifact.is_file(), f"Missing exact upload JAR: {artifact}")
+    artifacts = sorted(path.name for path in artifact.parent.glob("enchantxp-*.jar"))
+    require(artifacts == [artifact.name], f"Expected exactly one upload JAR named {artifact.name}, found: {', '.join(artifacts)}")
     classes = inspect_jar(artifact, version)
     print(f"PASS: {artifact} ({classes} own classes, all bytecode {BYTECODE_MAJOR}; metadata and package/reference checks passed)")
 
